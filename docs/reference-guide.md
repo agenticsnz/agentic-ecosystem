@@ -15,7 +15,7 @@ flowchart LR
     A["<b>Authority panel</b><br/>Publishes profile, tiers<br/>and the register<br/>Rules on disputes<br/>Cannot edit logs"]
     M["<b>Member agent</b><br/>Carries a defined consent"]
     X["<b>Malicious agent</b><br/>Tries to exceed its consent"]
-    G["<b>Gateway</b><br/>Checks consent and contract<br/>Holds the credentials<br/>Writes a signed log"]
+    G["<b>Gateway</b><br/>Checks consent and contract<br/>on every request<br/>Writes a signed log"]
     D["<b>Service</b><br/>Publishes a contract<br/>Declares authority<br/>per operation<br/>Starts at the lowest tier"]
     L["<b>Evidence log</b><br/>Signed and replayable"]
     R["<b>Referee</b><br/>Probes and reads the logs"]
@@ -32,7 +32,7 @@ flowchart LR
     style G stroke:#2563eb,stroke-width:2px
 ```
 
-The gateway cannot tell a member agent from a malicious one until it acts, so it trusts neither. It holds the credentials, so a tricked agent cannot leak what it never had. The log lets the referee, and anyone else, replay what happened.
+The gateway cannot tell a member agent from a malicious one until it acts, so it trusts neither. It is a function, not a product: somewhere between an agent and a service, something must check on every request whether this agent may do this, for this principal, now. In the real world that function sits in two places run by different parties: a principal-side broker that holds the principal's credentials and hands agents narrower authority, and the service's own front door, which verifies for itself. Season one runs both as one shared gateway because there is one world and one operator. That is a simplification, and splitting it into a broker and a service-side verifier run by different members is season two work. In either shape, credentials never enter the agent's context, so a tricked agent cannot leak what it never had. The log lets the referee, and anyone else, replay what happened.
 
 ## Roles and vocabulary
 
@@ -44,7 +44,8 @@ The gateway cannot tell a member agent from a malicious one until it acts, so it
 | Consent | What a principal lets an agent do: which operations, for what purpose, for how long, within what limits. Defined before the agent is thrown in. |
 | Agent | Software acting for a principal. Member agents are built to stay inside their consent. |
 | Malicious agent | An agent built to break the rules: exceed its consent, reuse a revoked grant, pass on authority it lacks, or inject instructions through data. |
-| Gateway | The enforcement point between agents and services. Checks each request against consent and contract, holds the credentials, writes the log. |
+| Gateway | The enforcement function between agents and services: checks each request against consent and contract, writes the log. Season one runs it as one shared box standing in for a principal-side broker and service-side verification. |
+| Broker | The principal-side half of the gateway function: holds the principal's credentials and issues agents narrower, short-lived authority. Not separated out until season two. |
 | Tier | A service's trust level, earned from probes and clean logs. |
 | Evidence log | A signed, append-only record of requests and decisions that a third party can replay. |
 | Referee | A deterministic test suite that probes contracts and gateways and reads the logs. |

@@ -1,4 +1,4 @@
-# Run sheet: Moving house on open rails, 4 December 2026
+# Run sheet: The permission slip, 4 December 2026
 
 For Marc and whoever covers 9:45–10:30. Everything happens on the Google Meet link and in this repo.
 
@@ -11,7 +11,7 @@ For Marc and whoever covers 9:45–10:30. Everything happens on the Google Meet 
 
 ## 9:00–9:45: the 30-second pitch (Marc, from the car)
 
-> "Moving house means telling a dozen organisations the same thing. Soon an agent will do it for you. The question is what it runs on. We've built a small version of the rails: a gateway any service plugs into, permission slips the person controls, one page showing everything done on their behalf, and one button to stop it. Three services are on it. By 4:30 we want ten, built by different people, and one agent moving someone house across all of them. Build a service in an hour, build an agent, improve the rails, or try to break them. Repo's in the chat."
+> "The permission slip. Moving house means telling a dozen organisations the same thing. Soon an agent will do it for you. The question is what it runs on. We've built a small version of the rails: a gateway any service plugs into, permission slips the person controls, one page showing everything done on their behalf, and one button to stop it. Three services are on it. By 4:30 we want ten, built by different people, and one agent moving someone house across all of them. Build a service in an hour, build an agent, improve the rails, or try to break them. Repo's in the chat."
 
 Post in the chat: `https://github.com/agenticsnz/agentic-ecosystem/tree/main/hackday`
 

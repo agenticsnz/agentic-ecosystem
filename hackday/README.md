@@ -1,4 +1,6 @@
-# Moving house on open rails: hack day, 4 December 2026
+# The permission slip: hack day, 4 December 2026
+
+**Open rails for agents in Aotearoa, starting with moving house.** Problem brief: [PROBLEM-BRIEF.md](PROBLEM-BRIEF.md). Run sheet for organisers: [RUNSHEET.md](RUNSHEET.md).
 
 Moving house in Aotearoa means telling a dozen organisations the same thing, one at a time: the power company, the council, the library, your GP, the electoral roll, your insurer. Soon an agent will do it for you. The question is what it runs on.
 

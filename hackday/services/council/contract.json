@@ -1,0 +1,18 @@
+{
+  "name": "council",
+  "description": "A city council: rates and notices. Synthetic.",
+  "operations": {
+    "view_notices": {
+      "what": "See the postal address on file and any notices outstanding",
+      "class": "observe",
+      "reversible": false
+    },
+    "update_address": {
+      "what": "Change the postal address for council notices",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "address": "the new postal address" }
+    }
+  },
+  "moving_house": ["view_notices", "update_address"]
+}

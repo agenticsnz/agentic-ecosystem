@@ -1,0 +1,24 @@
+{
+  "name": "power-co",
+  "description": "An electricity retailer. Synthetic.",
+  "operations": {
+    "view_account": {
+      "what": "See the account: supply address, postal address, plan, balance",
+      "class": "observe",
+      "reversible": false
+    },
+    "update_address": {
+      "what": "Change the postal address for bills",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "address": "the new postal address" }
+    },
+    "move_supply": {
+      "what": "End supply at the old address and start it at the new one on the moving date",
+      "class": "confirm",
+      "reversible": false,
+      "params": { "address": "the new supply address", "date": "moving date, YYYY-MM-DD" }
+    }
+  },
+  "moving_house": ["view_account", "update_address", "move_supply"]
+}

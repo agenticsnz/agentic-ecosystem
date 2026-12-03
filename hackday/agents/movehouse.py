@@ -35,8 +35,12 @@ def main():
     print(f"[{a.name}] {len(contracts)} services on the gateway: {', '.join(contracts)}")
 
     if args.auto:
-        a.issue([{"service": n, "actions": c.get("moving_house", [])} for n, c in contracts.items() if c.get("moving_house")],
-                purpose="moving house")
+        try:
+            a.issue([{"service": n, "actions": c.get("moving_house", [])} for n, c in contracts.items() if c.get("moving_house")],
+                    purpose="moving house")
+        except RuntimeError as e:
+            print(f"[{a.name}] REFUSED a slip: {e}")
+            sys.exit(1)
     else:
         print(f"[{a.name}] waiting for a slip. Open http://localhost:8001 and write one for me.")
         a.wait_for_slip()
@@ -59,7 +63,12 @@ def main():
             p = {k: v for k, v in params.items() if k in spec.get("params", {})}
             headers = {}
             if spec["class"] == "confirm":
-                headers["Confirmation"] = worker.ask_approval(service, step, p)
+                try:
+                    headers["Confirmation"] = worker.ask_approval(service, step, p)
+                except RuntimeError as e:
+                    print(f"  [{worker.name}] {service}/{step:<16} -> STOPPED {e}")
+                    skipped.append(f"{service}/{step}: {e}")
+                    continue
             r = worker.call(service, step, headers=headers, **p)
             (done if r.get("verdict") == "allow" else skipped).append(f"{service}/{step}")
 

@@ -67,6 +67,21 @@ class Rails(unittest.TestCase):
         self.refused(a.call("library", "view_member"), "revoked")
         self.refused(a.call("council", "view_notices"), "revoked")
 
+    def test_stopped_agent_cannot_issue_itself_a_new_slip(self):
+        a, b = self.w.agent("a"), self.w.agent("b")
+        a.issue([LIB])
+        pending = a.ask_approval("library", "update_address", {"address": "7 New St"}, wait=False)
+        a.stop_everything()
+        for who in (a, b):   # the stopped agent, and a fresh one under another name
+            with self.assertRaisesRegex(RuntimeError, "Stop everything"):
+                who.issue([LIB])
+        self.assertEqual(http("GET", f"{self.w.issuer}/approvals?id={pending}")[1]["status"], "cancelled")
+        with self.assertRaisesRegex(RuntimeError, "torn up"):
+            a.ask_approval("library", "update_address", {"address": "7 New St"}, wait=False)
+        http("POST", f"{self.w.issuer}/resume", {}, {"Accept": "application/json"})
+        a.issue([LIB])
+        self.assertEqual(a.call("library", "view_member")["verdict"], "allow")
+
     # ---------- caps ----------
 
     def test_cap_enforced(self):

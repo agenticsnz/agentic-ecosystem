@@ -66,7 +66,7 @@ The theme is moving house: one life event that touches many organisations, so an
 - `python3 run.py --fresh` starts the person's issuer (http://localhost:8001) and the gateway (http://localhost:8002).
 - `python3 agents/movehouse.py --auto` moves the person, Alex Morgan, across every service on the gateway, working only from the contracts. Approve the final step on the person's page.
 - `python3 gateway.py --check` validates every service in `services/`.
-- `python3 -m unittest discover -s probes -v` runs 18 probes: attempts the rails must refuse. Every change to the rails must keep them passing, and every hole found becomes a new probe.
+- `python3 -m unittest discover -s probes -v` runs 19 probes: attempts the rails must refuse. Every change to the rails must keep them passing, and every hole found becomes a new probe.
 - A new service is a copy of `services/_template/`, with `name` in its contract matching the folder name.
 
 What the day should produce: services built by different people, at least one agent working across them, and above all **the list of what the contracts and slips couldn't express**. That list goes in pull request descriptions and becomes the next draft of the authority profile.

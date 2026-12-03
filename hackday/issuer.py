@@ -29,6 +29,7 @@ state = {
     "slips": {},       # jti -> {"jwt", "claims"}
     "revoked": {},     # jti -> revoked_at
     "approvals": {},   # id -> {"agent", "slip", "service", "op", "params", "status", "token"}
+    "stopped": None,   # when the person pressed Stop everything; agents can't get new slips until they resume
     "lock": threading.Lock(),
 }
 
@@ -83,6 +84,7 @@ class Issuer(Handler):
         ("POST", "/issue"): "post_issue",
         ("POST", "/revoke"): "post_revoke",
         ("POST", "/revoke-all"): "post_revoke_all",
+        ("POST", "/resume"): "post_resume",
         ("POST", "/agents"): "post_agent",
         ("GET", "/slip"): "get_slip",
         ("POST", "/approvals"): "post_approval_request",
@@ -135,10 +137,17 @@ class Issuer(Handler):
                 + "</label>"
                 for op, spec in c["operations"].items())
             form += f"<fieldset><legend><b>{html.escape(name)}</b> <small>{html.escape(c.get('description', ''))}</small></legend>{ops}</fieldset>"
+        stopped = ""
+        if state["stopped"]:
+            at = time.strftime('%H:%M:%S', time.localtime(state["stopped"]))
+            stopped = (f"<div class=box style='border-color:#b91c1c'><b>You stopped everything at {at}.</b> "
+                       "Every slip is torn up, and no agent can get a new one until you write it one below, or "
+                       "<form method=post action=/resume style='display:inline'><button>let agents ask again</button></form></div>")
         agent_opts = "".join(f"<option>{html.escape(a)}</option>" for a in state["agents"])
 
         self.send_html(f"""<!doctype html><title>{p}'s permissions</title>{STYLE}
 <h1>{p}'s permissions</h1>
+{stopped}
 {('<h3>Waiting for your approval</h3>' + pending) if pending else ''}
 <h3>Done on your behalf</h3>
 <p>{len(allowed)} things done across {len({e['service'] for e in allowed})} services. {refused} refused.
@@ -180,6 +189,13 @@ class Issuer(Handler):
         if not grants:
             msg = "tick at least one operation"
             return self.send_json(400, {"error": msg}) if wants_json(self) else self.send_html(f"<p>{msg}</p>", 400)
+        if wants_json(self) and state["stopped"]:
+            # Asked for over the API, not written by the person on their page. Telling the two apart by
+            # content type is not authentication: the issuer doesn't yet know who's at the keyboard.
+            return self.send_json(403, {"error": f"{state['person']} pressed Stop everything. "
+                                                 "Only they can write a new slip now."})
+        if not wants_json(self):
+            state["stopped"] = None   # the person writing a slip themselves lifts the stop
         token, claims = issue(agent, grants, b.get("minutes", 60), b.get("purpose", ""))
         if wants_json(self):
             return self.send_json(200, {"slip": token, "claims": claims})
@@ -201,8 +217,19 @@ class Issuer(Handler):
     def post_revoke_all(self):
         jtis = [j for j, s in state["slips"].items() if live(s["claims"])]
         self._revoke(jtis)
+        with state["lock"]:
+            state["stopped"] = time.time()
+            for a in state["approvals"].values():
+                if a["status"] == "pending":
+                    a["status"] = "cancelled"
         if wants_json(self):
             return self.send_json(200, {"revoked": jtis})
+        self.redirect("/")
+
+    def post_resume(self):
+        state["stopped"] = None
+        if wants_json(self):
+            return self.send_json(200, {"stopped": None})
         self.redirect("/")
 
     def post_agent(self):
@@ -225,6 +252,8 @@ class Issuer(Handler):
 
     def post_approval_request(self):
         b = self.body
+        if b.get("slip") in state["revoked"]:
+            return self.send_json(403, {"error": "that slip is torn up"})
         i = secrets.token_urlsafe(6)
         with state["lock"]:
             state["approvals"][i] = {"agent": b.get("agent"), "slip": b.get("slip"), "service": b.get("service"),

@@ -32,7 +32,7 @@ Leave that running. Open **http://localhost:8001**: that's the person, Alex Morg
 python3 agents/movehouse.py --auto
 ```
 
-The agent reads every service's contract, does each one's moving-house steps, and stops to ask Alex before anything final. Approve it on Alex's page. Then press **Stop everything** and run the agent again: every service refuses it.
+The agent reads every service's contract, does each one's moving-house steps, and stops to ask Alex before anything final. Approve it on Alex's page. Then press **Stop everything**: every slip is torn up, so every service refuses the agent. Run the agent again and it can't even get a new slip, because only Alex can write one now. To carry on, write a slip on Alex's page or press "let agents ask again".
 
 `python3 agents/movehouse.py --helpers` does the same, but hands each service to its own helper agent on a narrower slip.
 
@@ -79,7 +79,7 @@ The gateway and the person's page are deliberately small. Pick one, write a prob
 
 ### Try to break it
 
-Start from `attacks/example.py`. Make an agent do something its slip doesn't allow, at a service someone else built. The gateway already refuses a lot: `probes/test_rails.py` lists 18 attempts it stops. Find the nineteenth. When you do, write it as a probe that fails, then help fix it.
+Start from `attacks/example.py`. Make an agent do something its slip doesn't allow, at a service someone else built. The gateway already refuses a lot: `probes/test_rails.py` lists 19 attempts it stops. Find the twentieth. When you do, write it as a probe that fails, then help fix it.
 
 ## Rules for the day
 

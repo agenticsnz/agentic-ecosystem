@@ -51,7 +51,7 @@ The agent reads every service's contract, does each one's moving-house steps, an
 
 ## Pick a role
 
-### Build a service (about an hour)
+### Build a service (minutes, with a coding agent)
 
 Pick an organisation involved in moving house that isn't here yet: a GP practice, an insurer, a broadband provider, a bank, a school, the electoral roll, a vet, a gym, a parking permit, NZ Post redirection. Always use a generic name, never a real organisation's. Everything is synthetic.
 

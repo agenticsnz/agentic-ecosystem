@@ -12,7 +12,7 @@ These are the stickies from the hack day board, kept here so anyone can read the
 
 **WHAT THEY DO TODAY:** Tell each organisation separately. Or hand someone their passwords.
 
-**AN IDEA:** Open rails for agents: a gateway any service plugs into, permission slips the person controls, one page showing everything done on their behalf, and one button that stops it all. Three services are already on it. Let's get to ten.
+**AN IDEA:** Open rails for agents: a gateway any service plugs into, permission slips the person controls, one page showing everything done on their behalf, and one button that stops it all. Three services are already on it. Let's get to twenty.
 
 **LINKS:** [github.com/agenticsnz/agentic-ecosystem](https://github.com/agenticsnz/agentic-ecosystem), hackday folder. Start with the [README](README.md).
 
@@ -20,13 +20,13 @@ These are the stickies from the hack day board, kept here so anyone can read the
 
 **SEAT: PRODUCT DESIGNER:** Optional, and no coding needed. Keep the list of what the contracts and slips couldn't express, and make the person's page readable.
 
-**SEAT: BUILDER:** NEEDED, many. Build a service that a move touches (about an hour), build an agent, or improve the rails. Python.
+**SEAT: BUILDER:** NEEDED, many. Build a service that a move touches (minutes with a coding agent), then build an agent, attack the rails, or improve them. Python.
 
 **ON THE DAY: JOB TO BE DONE:** When I move house, I want my agent to tell everyone who needs to know, within what I allow, so I can see what it did and stop it at any time.
 
 **ON THE DAY: RISKIEST ASSUMPTION + BUS TICKET:** Services built by different people to one contract format can be used by one agent under the person's slips, with nothing wired by hand between them. Bus ticket: build as many services as we can, then run one agent through one move. Result: [on the day]
 
-**ON THE DAY: SKATEBOARD:** Must: five or more new services merged, one agent moving Alex across all of them, and Stop everything stopping them all. Should: ten services, a second agent or life event, and one improvement to the rails. Fallback: the three seed services plus whatever merges.
+**ON THE DAY: SKATEBOARD:** Must: ten new services merged by lunch, one agent moving Alex across all of them, Stop everything stopping them all, and a gap from every pull request. Should: twenty services, a second life event (a new baby, a death), a second agent, a hole found and closed with a probe, and one improvement to the rails. Fallback: the three seed services plus whatever merges.
 
 **ON THE DAY: WHAT WE LEARNED:** [one line per lap: who tried it, what changed]
 

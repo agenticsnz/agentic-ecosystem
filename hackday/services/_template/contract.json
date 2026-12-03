@@ -1,0 +1,24 @@
+{
+  "name": "CHANGE-ME-to-the-folder-name",
+  "description": "What organisation this is, in one line. Synthetic.",
+  "operations": {
+    "view_something": {
+      "what": "What the agent can see",
+      "class": "observe",
+      "reversible": false
+    },
+    "update_address": {
+      "what": "What changes, and that it can be changed back",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "address": "the new address" }
+    },
+    "something_final": {
+      "what": "Anything that can't be undone, costs money, or commits the person. The person approves each one",
+      "class": "confirm",
+      "reversible": false,
+      "params": { "date": "YYYY-MM-DD" }
+    }
+  },
+  "moving_house": ["view_something", "update_address", "something_final"]
+}

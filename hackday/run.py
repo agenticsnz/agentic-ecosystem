@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Start the issuer and both venue services in one terminal. Ctrl-C stops them all.
+"""Start the person's issuer and the gateway (with every service in services/) in one terminal.
+Ctrl-C stops both.
 
-  python3 run.py                     status cache 30 s (the default)
-  python3 run.py --status-cache 0    services check revocation on every request
-  python3 run.py --fresh             wipe the logs first
+  python3 run.py                       check revocation on every request (the default)
+  python3 run.py --status-cache 30     trust a fetched revocation list for 30 s
+  python3 run.py --fresh               wipe the gateway log first
 """
 
 import argparse
@@ -17,27 +18,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--status-cache", type=int, default=30)
-    ap.add_argument("--principal", default="Marc")
-    ap.add_argument("--fresh", action="store_true", help="delete existing logs before starting")
+    ap.add_argument("--status-cache", type=int, default=0)
+    ap.add_argument("--person", default="Alex Morgan")
+    ap.add_argument("--fresh", action="store_true")
     args = ap.parse_args()
 
-    if args.fresh:
-        for f in os.listdir(HERE):
-            if f.startswith("log-") and f.endswith(".jsonl"):
-                os.remove(os.path.join(HERE, f))
-
     py = sys.executable
-    procs = [
-        subprocess.Popen([py, "issuer.py", "--port", "8001", "--principal", args.principal], cwd=HERE),
-        subprocess.Popen([py, "service.py", "--name", "venue", "--port", "8002",
-                          "--status-cache", str(args.status_cache)], cwd=HERE),
-        subprocess.Popen([py, "service.py", "--name", "venue-annex", "--port", "8003",
-                          "--status-cache", str(args.status_cache)], cwd=HERE),
-    ]
-    time.sleep(1)
-    print("\nRunning. Issuer (you): http://localhost:8001   venue log: http://localhost:8002/log"
-          "   annex log: http://localhost:8003/log\nIn another terminal: python3 agent.py   then later: python3 flags.py\n")
+    gw = [py, "gateway.py", "--port", "8002", "--status-cache", str(args.status_cache)] + (["--reset-log"] if args.fresh else [])
+    procs = [subprocess.Popen([py, "issuer.py", "--port", "8001", "--person", args.person], cwd=HERE),
+             subprocess.Popen(gw, cwd=HERE)]
+    time.sleep(1.2)
+    print("\nRunning.\n  The person:  http://localhost:8001\n  The gateway: http://localhost:8002"
+          "   (every verdict: http://localhost:8002/log)\n"
+          "In another terminal:  python3 agents/movehouse.py --auto\n")
     try:
         while all(p.poll() is None for p in procs):
             time.sleep(0.5)

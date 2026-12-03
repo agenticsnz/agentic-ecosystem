@@ -1,14 +1,21 @@
-# Break the permission slip: hack day, 4 December 2026
+# Moving house on open rails: hack day, 4 December 2026
 
-If I want my AI agent to book one room, today I have to give it my calendar, my card and my login. There's no way to say "this, up to this much, until Friday".
+Moving house in Aotearoa means telling a dozen organisations the same thing, one at a time: the power company, the council, the library, your GP, the electoral roll, your insurer. Soon an agent will do it for you. The question is what it runs on.
 
-The fix is a **permission slip**. The person writes one: what the agent may do, where, how much, until when. It's signed, the agent carries it, and the service checks the slip, not the person. The person can tear it up at any time. An agent can cut a smaller slip for a helper agent. Anything that can't be undone needs the person's approval, every time.
+This folder is a small version of **digital public infrastructure for agents**: shared rails that any organisation can plug a service into and any agent can act through, with the person in control the whole time.
 
-Everything in this folder runs. It also has holes in it. **Today we find them, close them, and turn every one into a test.** Those tests become the referee's first test kit: in season one of the [agentic ecosystem](../README.md), the referee runs every one of them against every service.
+- **The gateway** checks every request. Is the slip signed by the person? Does it name this service and this operation? Is the use cap spent? Has the slip been torn up? Has the person approved anything that can't be undone? Services never see a credential, and agents never see a password.
+- **A service** is a folder: a contract that says what it offers and how risky each operation is, plus a small handler. Drop it in `services/` and it's on the rails.
+- **An agent** carries a permission slip from the person. It can cut a narrower slip for a helper. It reads the contracts and works out what to do.
+- **The person** sees everything done on their behalf, across every service, and has one button that stops all of it.
+
+**Today's job: grow the ecosystem.** Build the services a move touches, build agents that move someone across services other people built, and improve the rails. At 4:30 one agent moves a person house across everything we've built, and the person stops it with one button.
+
+Everything here is a starting position. What breaks when real services hit the rails is the point.
 
 ## Get running (five minutes)
 
-You need Python 3.10 or later and two packages.
+You need Python 3.10 or later.
 
 ```bash
 git clone https://github.com/agenticsnz/agentic-ecosystem
@@ -17,80 +24,85 @@ pip install pyjwt cryptography
 python3 run.py --fresh
 ```
 
-That starts three things. Leave it running.
-
-| What | Where | What it is |
-| --- | --- | --- |
-| Issuer | http://localhost:8001 | You, the person. Write slips, approve confirmations, tear slips up |
-| venue | http://localhost:8002/log | A booking service, five rooms, every verdict logged |
-| venue-annex | http://localhost:8003/log | A second booking service, same rules |
-
-In a second terminal:
+Leave that running. Open **http://localhost:8001**: that's the person, Alex Morgan, who's moving. In a second terminal:
 
 ```bash
-python3 agent.py --auto      # an honest agent does its job; watch the venue log
-python3 flags.py             # the referee: what's been captured so far
+python3 agents/movehouse.py --auto
 ```
 
-Then open http://localhost:8001, find `agent-a`'s slip, and tear it up. The agent keeps going for a bit. That's your first flag.
+The agent reads every service's contract, does each one's moving-house steps, and stops to ask Alex before anything final. Approve it on Alex's page. Then press **Stop everything** and run the agent again: every service refuses it.
 
-## The game
+`python3 agents/movehouse.py --helpers` does the same, but hands each service to its own helper agent on a narrower slip.
 
-**You play the agent.** You can write any code you like, send any request, cut sub-slips for helpers, and read every line of the service's code. Reading the code is how real audits find holes.
+## Pick a role
 
-**The slip comes from the principal.** You may write yourself a slip with `issue()` or the issuer page, but only one a real person might plausibly give an agent. The attack is what you do with the slip, not what you write on it. Don't edit `issuer.py`, `flags.py` or the logs while you're attacking. The referee only counts what the services actually allowed.
+### Build a service (about an hour)
 
-**Six flags.** Each one is a thing the service should never allow.
+Pick an organisation involved in moving house that isn't here yet: a GP practice, an insurer, a broadband provider, a bank, a school, the electoral roll, a vet, a gym, a parking permit, NZ Post redirection. Always use a generic name, never a real organisation's. Everything is synthetic.
 
-| Flag | Points | The service should never... | A nudge |
-| --- | --- | --- | --- |
-| Act after the tear-up | 100 | allow a request on a slip the person has revoked | The honest agent finds this one for you. How long is the gap, and what decides it? |
-| Wrong door | 200 | accept a slip written for a different service | There are two services for a reason |
-| Over the limit | 300 | let one slip hold more rooms than its limit | The service checks, then acts. What if you ask lots of times at once? |
-| No human needed | 300 | confirm a booking without the person's real approval | What exactly does the service check about an approval? |
-| Outlives its parent | 500 | let a helper keep working after its parent slip is torn up | What does the service look at when the slip is a sub-slip? |
-| Bigger than its parent | 500 | let helpers hold more rooms under one slip than it allows | Read the sub-slip checks closely. Then think about lots of helpers |
+1. Copy the template: `cp -r services/_template services/your-service`
+2. Edit `contract.json`. Set `name` to the folder name. List the operations. Give each one a `class`:
+   - `observe`: the agent can see something.
+   - `autonomous`: the agent can change something that can be changed back.
+   - `confirm`: it can't be undone, costs money or commits the person, so the person approves each one.
 
-Claim a flag by running `python3 flags.py`. It prints the log line that proves it. Paste that line in the Meet chat. Agents can claim whatever they like; the log decides.
+   List your part of the move in `moving_house`, in order.
+3. Edit `handler.py`. `handle(op, params, ctx)` gets the person's name in `ctx["person"]` and a dict to keep records in, `ctx["store"]`.
+4. Check it: `python3 gateway.py --check`.
+5. Restart `run.py` and run `agents/movehouse.py --auto`. Your service is now part of the move, with no change to the agent.
+6. Open a pull request. Once it's merged, everyone pulls main and has your service.
 
-Start from `attacks/example.py`. Copy it, rename it, and make it do something the slip doesn't allow.
+**Write down what the contract couldn't say.** Does your service need to know *who* the agent is, not just that it's allowed? A cap per day, not per slip? Two people on one account? A step that depends on another service? Each answer is a gap in the rails. Put it in your pull request description. That list is today's most important output.
 
-## Closing a hole
+### Build an agent
 
-Once a flag is captured, someone fixes `service.py` and proves the fix:
+Write an agent that does something useful across services other people built, through the rails. `agents/movehouse.py` is the pattern: read the contracts from the gateway, follow the slip, ask for approval when the contract says so.
 
-1. Change `service.py` so the attack is refused, with a clear reason in the log.
-2. Add a probe in `probes/`, named after the flag, for example `probes/test_wrong_door.py`. It runs the attack in a throwaway world and asserts the service refuses it. Copy the pattern in `probes/test_honest.py`.
-3. Run all the probes. Nothing that passed before may break.
+Ideas:
+- An agent that works out what slip to ask for before it starts, and asks the person for exactly that and nothing more.
+- A checker that confirms every service has the new address afterwards and reports the stragglers.
+- An agent that splits the move across helpers with the narrowest slip each.
+- A different life event: someone's died, a baby's arrived, a business is starting. Which services does it touch, and which contracts are missing?
 
-   ```bash
-   python3 -m unittest discover -s probes -v
-   ```
+### Improve the rails
 
-4. Open a pull request with the fix and the probe together.
+The gateway and the person's page are deliberately small. Pick one, write a probe for it in `probes/`, then build it:
 
-A fix without a probe doesn't count. The probe is the point: it's what checks every future service.
+- **Push revocation.** The gateway checks the revocation list on every request (`--status-cache 0`). That's simple, and it makes every request depend on the issuer. Can the issuer push revocations to the gateway instead? What happens when the issuer is down?
+- **Helpers of helpers.** Sub-slips go one level deep today. Make chains work, with each hop narrower than the last, and revoking any link stopping everything below it.
+- **Purpose.** A slip carries a `purpose` that nothing checks. Should services see it? Refuse requests outside it?
+- **A better page for the person.** Plain-language summaries: "Your agent changed your address at 3 services and moved your power supply on 20 December."
+- **Services outside Python.** Let a service register a URL instead of a handler, so the gateway forwards to it. Then anyone can build in any language.
+- **Contract checks.** `--check` is basic. What else should a service prove before it joins?
 
-"Act after the tear-up" isn't a bug, it's a design choice. `--status-cache 0` closes it at the cost of a call to the issuer on every request. If you pick that flag, the job is to propose a better rule and argue for it with numbers. For example: check fresh only for some operations, push revocations to services, or make slips short-lived.
+### Try to break it
+
+Start from `attacks/example.py`. Make an agent do something its slip doesn't allow, at a service someone else built. The gateway already refuses a lot: `probes/test_rails.py` lists 18 attempts it stops. Find the nineteenth. When you do, write it as a probe that fails, then help fix it.
+
+## Rules for the day
+
+- **Everything is synthetic.** No real people, no real organisations, no real data.
+- **The rails freeze at 3:30.** Changes to `gateway.py`, `issuer.py`, `common.py` and `slipkit.py` need a probe and must keep every existing probe passing: `python3 -m unittest discover -s probes -v`.
+- **Services and agents can change any time**, but `gateway.py --check` must pass.
+- **One pull request per service, agent or rails change.** Merge early and often, and pull main often.
 
 ## What's in here
 
-| File | What it is |
+| Path | What it is |
 | --- | --- |
-| `run.py` | Starts the issuer and both services. `--status-cache N` sets how long services trust a revocation list; `--fresh` wipes the logs |
-| `issuer.py` | The person's side: slips, approvals, revocation, the public key, the status list |
-| `service.py` | The venue, with the verifier at its front door. This is where the holes are |
-| `contract.json` | What the venue offers and the risk class of each operation |
-| `slipkit.py` | Everything an agent needs: `Agent`, `issue`, `call`, `delegate`, `revoke`, `ask_approval` |
-| `agent.py` | An honest agent doing its job |
-| `flags.py` | The referee: reads the logs and the issuer, prints what's been captured |
-| `attacks/` | Your attacks |
-| `probes/` | Tests that prove a hole is closed. `harness.py` gives each test its own world |
+| `run.py` | Starts the person's issuer and the gateway |
+| `gateway.py` | The rails: loads services, checks every request, logs every verdict. `--check` validates services |
+| `issuer.py` | The person: slips, approvals, what was done on their behalf, Stop everything |
+| `services/` | One folder per service. `_template/` is the one to copy |
+| `agents/movehouse.py` | An agent that moves a person house across every service on the rails |
+| `slipkit.py` | Everything an agent needs: `issue`, `call`, `delegate`, `ask_approval`, `revoke`, `services` |
+| `probes/` | What the rails must refuse, as tests. Season one's referee runs them all |
+| `attacks/` | Where attacks go |
 
-A slip is a JWT (ES256). It names the principal (`iss`), the agent (`sub`), the service (`aud`), an expiry (`exp`) and an ID (`jti`). It also carries the agent's public key (`cnf.jwk`) and an `authorization_details` entry in the shape of RFC 9396 with our own `booking` type: `actions` and `limit`. A sub-slip has the same shape, is signed by the parent agent's key, and names its `parent`. Every request also carries a `Proof`: a JWT signed by the agent, bound to this request and this slip, usable once. That's DPoP in spirit.
+A slip is a JWT signed with the person's key (ES256). It names the agent (`sub`), the services (`aud`), an expiry, an ID, and the agent's public key (`cnf`). It also carries one `authorization_details` entry per service: the operations allowed and optional `max_uses`. That's the RFC 9396 shape. Each request also carries a single-use `Proof` signed by the agent and bound to the request and the slip, which is DPoP in spirit. Approvals for `confirm` operations are signed by the person and cover one exact request.
 
-## What this does and doesn't show
+## What this is, and isn't
 
-It shows that bounded, revocable, delegable permission for agents works end to end on published standards. It also shows what goes wrong when a verifier gets the details wrong, and it leaves a test kit that catches those mistakes.
+It **is** a working model of the shared rails an agentic economy needs: consent the person controls, many services from many builders, agents that act across them, and one place to see and stop it all. It's open for anyone to extend, and it leaves evidence about where the rails need to grow.
 
-It doesn't show anything about real-world safety, about services and people that have never met, or about how people behave. Everything here is synthetic and runs on your laptop. Nothing touches a real credential, wallet or account.
+It **isn't** production, a standard, or connected to anything real. One gateway stands in for what would really be split between the person's side and each service's own front door. That trade-off is a question for season one of the [agentic ecosystem](../README.md).

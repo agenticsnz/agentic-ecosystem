@@ -1,9 +1,9 @@
-"""A throwaway world for probes: a fresh issuer and both services on spare ports, with their own logs.
+"""A throwaway world for probes: a fresh issuer and gateway on spare ports, with every service in services/.
 
-    with World(status_cache=0) as w:
+    with World() as w:
         a = w.agent("a")
-        a.issue(actions=["list", "hold"], limit=2)
-        assert a.call("hold", room="Kauri")["verdict"] == "allow"
+        a.issue([{"service": "library", "actions": ["view_member"]}])
+        assert a.call("library", "view_member")["verdict"] == "allow"
 """
 
 import json
@@ -29,36 +29,32 @@ def _port():
 
 
 class World:
-    def __init__(self, status_cache=0):
-        self.dir = tempfile.mkdtemp(prefix="slipworld-")
-        self.ports = {"issuer": _port(), "venue": _port(), "venue-annex": _port()}
-        self.issuer = f"http://localhost:{self.ports['issuer']}"
-        self.services = {n: f"http://localhost:{self.ports[n]}" for n in ("venue", "venue-annex")}
-        py = sys.executable
-        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "cwd": ROOT}
-        self.procs = [subprocess.Popen([py, "issuer.py", "--port", str(self.ports["issuer"])], **quiet)]
-        for n in ("venue", "venue-annex"):
-            self.procs.append(subprocess.Popen(
-                [py, "service.py", "--name", n, "--port", str(self.ports[n]), "--issuer", self.issuer,
-                 "--status-cache", str(status_cache), "--log-dir", self.dir], **quiet))
-        self._wait()
-
-    def _wait(self):
-        for _ in range(50):
+    def __init__(self, status_cache=0, services=None):
+        self.dir = tempfile.mkdtemp(prefix="world-")
+        pi, pg = _port(), _port()
+        self.issuer, self.gateway = f"http://localhost:{pi}", f"http://localhost:{pg}"
+        py, quiet = sys.executable, {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "cwd": ROOT}
+        self.procs = [
+            subprocess.Popen([py, "issuer.py", "--port", str(pi), "--gateway", self.gateway], **quiet),
+            subprocess.Popen([py, "gateway.py", "--port", str(pg), "--issuer", self.issuer,
+                              "--status-cache", str(status_cache), "--log-dir", self.dir,
+                              "--services", services or os.path.join(ROOT, "services")], **quiet),
+        ]
+        for _ in range(60):
             try:
-                if all(http("GET", u + p)[0] == 200 for u, p in
-                       [(self.issuer, "/keys")] + [(u, "/contract") for u in self.services.values()]):
+                if http("GET", self.issuer + "/keys")[0] == 200 and http("GET", self.gateway + "/services")[0] == 200:
                     return
             except Exception:
                 pass
             time.sleep(0.1)
+        self.close()
         raise RuntimeError("world didn't start")
 
     def agent(self, name, verbose=False):
-        return Agent(name, self.issuer, self.services, verbose=verbose)
+        return Agent(name, self.issuer, self.gateway, verbose=verbose)
 
-    def log(self, service="venue"):
-        path = os.path.join(self.dir, f"log-{service}.jsonl")
+    def log(self):
+        path = os.path.join(self.dir, "log-gateway.jsonl")
         return [json.loads(l) for l in open(path)] if os.path.exists(path) else []
 
     def close(self):

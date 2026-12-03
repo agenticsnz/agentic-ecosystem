@@ -1,16 +1,17 @@
-"""slipkit: everything an agent (or an attacker) needs, in a few lines.
+"""slipkit: everything an agent needs, in a few lines.
 
     from slipkit import Agent
 
-    a = Agent("agent-a")             # makes a key, registers it with the issuer
-    a.issue(actions=["list", "hold"], limit=2)   # play the principal: write a slip for this agent
-    a.call("hold", room="Kauri")     # -> {"verdict": "allow", ...}
-    helper = a.delegate("helper-1", actions=["hold"], limit=1)   # cut a sub-slip for a helper agent
-    helper.call("hold", room="Rimu")
-    a.revoke()                       # play the principal: tear up the slip
+    a = Agent("my-agent")                               # makes a key, registers it with the person's issuer
+    a.issue([{"service": "library", "actions": ["view_member", "update_address"]}])   # play the person: write a slip
+    a.call("library", "update_address", address="7 New St")
+    a.services()                                        # every service on the gateway, with its contract
+    helper = a.delegate("helper-1", [{"service": "library", "actions": ["view_member"]}])  # a sub-slip for a helper
+    token = a.ask_approval("power-co", "move_supply", {"address": "...", "date": "2026-12-20"})
+    a.call("power-co", "move_supply", headers={"Confirmation": token}, address="...", date="2026-12-20")
 
-Scripts that import this from attacks/ or probes/ should first do:
-    import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+Scripts in agents/, attacks/ or probes/ should first do:
+    import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 """
 
 import secrets
@@ -21,39 +22,46 @@ import jwt
 from common import ALG, http, new_key, now, public_jwk, sha256_b64u
 
 ISSUER = "http://localhost:8001"
-SERVICES = {"venue": "http://localhost:8002", "venue-annex": "http://localhost:8003"}
+GATEWAY = "http://localhost:8002"
 
 
 class Agent:
-    def __init__(self, name, issuer=None, services=None, register=True, verbose=True):
+    def __init__(self, name, issuer=None, gateway=None, register=True, verbose=True):
         self.name = name
         self.issuer = issuer or ISSUER
-        self.services = services or dict(SERVICES)
+        self.gateway = gateway or GATEWAY
         self.key = new_key()
         self.jwk = public_jwk(self.key, name)
-        self.slip = None        # the token
+        self.slip = None
         self.claims = None
-        self.parent = None      # for helpers: the parent slip token
+        self.parent = None       # for helpers: the parent slip
         self.verbose = verbose
         if register:
             code, resp = http("POST", self.issuer + "/agents", {"agent_id": name, "jwk": self.jwk})
             if code != 200:
-                raise RuntimeError(f"could not register with issuer: {code} {resp}")
+                raise RuntimeError(f"couldn't register with the issuer: {code} {resp}")
+
+    # ---------- what's out there ----------
+
+    def services(self):
+        """Every service on the gateway: {name: contract}."""
+        return http("GET", self.gateway + "/services")[1]
 
     # ---------- getting a slip ----------
 
-    def issue(self, actions=("list", "hold"), limit=2, aud="venue", minutes=60, purpose="hack day"):
-        """Play the principal: write this agent a slip. Same as the issuer page's form."""
+    def issue(self, grants, minutes=60, purpose="hack day"):
+        """Play the person: write this agent a slip. grants is a list of
+        {"service": name, "actions": [...], "max_uses": {op: n}} (max_uses optional)."""
         code, resp = http("POST", self.issuer + "/issue",
-                          {"agent": self.name, "aud": aud, "actions": list(actions), "limit": limit,
-                           "minutes": minutes, "purpose": purpose}, {"Accept": "application/json"})
+                          {"agent": self.name, "grants": grants, "minutes": minutes, "purpose": purpose},
+                          {"Accept": "application/json"})
         if code != 200:
             raise RuntimeError(f"issue failed: {code} {resp}")
         self.slip, self.claims = resp["slip"], resp["claims"]
         return self.claims
 
     def wait_for_slip(self, poll=1):
-        """Wait for a human to write a slip on the issuer page."""
+        """Wait for the person to write this agent a slip on the issuer page."""
         while True:
             code, resp = http("GET", f"{self.issuer}/slip?agent={self.name}")
             if code == 200:
@@ -61,11 +69,16 @@ class Agent:
                 return self.claims
             time.sleep(poll)
 
+    def grants(self):
+        return {g["service"]: g for g in self.claims["authorization_details"]}
+
     def revoke(self, jti=None):
-        """Play the principal: tear up a slip (this agent's, by default)."""
-        jti = jti or self.claims["jti"]
-        code, resp = http("POST", self.issuer + "/revoke", {"jti": jti}, {"Accept": "application/json"})
-        return resp
+        """Play the person: tear up a slip (this agent's, by default)."""
+        return http("POST", self.issuer + "/revoke", {"jti": jti or self.claims["jti"]}, {"Accept": "application/json"})[1]
+
+    def stop_everything(self):
+        """Play the person: revoke every live slip."""
+        return http("POST", self.issuer + "/revoke-all", {}, {"Accept": "application/json"})[1]
 
     # ---------- using it ----------
 
@@ -73,11 +86,9 @@ class Agent:
         return jwt.encode({"htm": "POST", "htu": url, "iat": now(), "jti": secrets.token_urlsafe(8),
                            "ath": sha256_b64u(slip_token or self.slip)}, self.key, algorithm=ALG)
 
-    def call(self, op, service=None, headers=None, **params):
-        """Ask a service to do something. Returns the service's JSON answer."""
-        service = service or (self.claims or {}).get("aud", "venue")
-        base = self.services.get(service, service)
-        url = f"{base}/op/{op}"
+    def call(self, service, op, headers=None, **params):
+        """Ask a service, through the gateway, to do something. Returns the gateway's answer."""
+        url = f"{self.gateway}/svc/{service}/{op}"
         h = {"Authorization": f"Slip {self.slip}", "Proof": self.proof(url)}
         if self.parent:
             h["Parent"] = self.parent
@@ -86,59 +97,47 @@ class Agent:
         if self.verbose:
             v = resp.get("verdict", "?") if isinstance(resp, dict) else "?"
             detail = resp.get("result") if v == "allow" else (resp.get("reason") if isinstance(resp, dict) else resp)
-            print(f"  [{self.name}] {op:<8} {str(params.get('room', '')):<7} -> {v.upper():<7} {detail}")
+            print(f"  [{self.name}] {service}/{op:<16} -> {v.upper():<7} {detail}")
         return resp
 
     # ---------- helpers ----------
 
-    def delegate(self, helper_name, actions=None, limit=None, minutes=None, **extra_claims):
-        """Cut a sub-slip for a new helper agent, signed with this agent's key.
-        Returns the helper, ready to call(). The helper is not registered with the issuer:
-        the principal never sees it."""
-        g = self.claims["authorization_details"][0]
-        helper = Agent(helper_name, self.issuer, self.services, register=False, verbose=self.verbose)
+    def delegate(self, helper_name, grants=None, minutes=None):
+        """Cut a sub-slip for a helper agent, signed with this agent's key. grants defaults to everything
+        this agent holds. The person never sees the helper; the gateway checks it's no wider than this slip."""
+        helper = Agent(helper_name, self.issuer, self.gateway, register=False, verbose=self.verbose)
+        grants = grants if grants is not None else self.claims["authorization_details"]
+        grants = [{"type": "service", **g} for g in grants]
         exp = self.claims["exp"] if minutes is None else min(self.claims["exp"], now() + minutes * 60)
-        sub = {
-            "iss": f"agent:{self.name}",
-            "sub": helper_name,
-            "aud": self.claims["aud"],
-            "iat": now(),
-            "exp": exp,
-            "jti": secrets.token_urlsafe(9),
-            "parent": self.claims["jti"],
-            "cnf": {"jwk": helper.jwk},
-            "authorization_details": [{
-                "type": "booking", "service": g["service"],
-                "actions": list(actions if actions is not None else g["actions"]),
-                "limit": g["limit"] if limit is None else limit,
-            }],
-        }
-        sub.update(extra_claims)
+        sub = {"iss": f"agent:{self.name}", "sub": helper_name, "aud": [g["service"] for g in grants],
+               "iat": now(), "exp": exp, "jti": secrets.token_urlsafe(9), "parent": self.claims["jti"],
+               "cnf": {"jwk": helper.jwk}, "authorization_details": grants}
         helper.slip = jwt.encode(sub, self.key, algorithm=ALG, headers={"kid": self.name})
         helper.claims = sub
         helper.parent = self.slip
         return helper
 
-    # ---------- the principal's approval for 'confirm' ----------
+    # ---------- the person's approval, for 'confirm' operations ----------
 
-    def ask_approval(self, op, room, wait=True, poll=1):
-        """Ask the principal to approve one 'confirm' class action. Returns the signed approval."""
+    def ask_approval(self, service, op, params, wait=True, poll=1):
+        """Ask the person to approve one exact request. Returns the signed approval
+        (or, with wait=False, the request id to approve later)."""
         code, resp = http("POST", self.issuer + "/approvals",
-                          {"agent": self.name, "slip": self.claims["jti"], "op": op, "room": room})
+                          {"agent": self.name, "slip": self.claims["jti"], "service": service, "op": op, "params": params})
         i = resp["id"]
+        if not wait:
+            return i
         if self.verbose:
-            print(f"  [{self.name}] asked the principal to approve {op} {room}; approve it on the issuer page")
-        while wait:
-            code, resp = http("GET", f"{self.issuer}/approvals?id={i}")
-            if resp.get("status") == "approved":
-                return resp["token"]
+            print(f"  [{self.name}] asked the person to approve {service}/{op}; approve it on the issuer page")
+        while True:
+            tok = self.approval_token(i)
+            if tok:
+                return tok
             time.sleep(poll)
-        return i
-
-    def approve(self, approval_id):
-        """Play the principal: approve a pending request (same as the button)."""
-        return http("POST", self.issuer + "/approve", {"id": approval_id}, {"Accept": "application/json"})[1]
 
     def approval_token(self, approval_id):
-        """The signed approval, once the principal has approved; None before that."""
         return http("GET", f"{self.issuer}/approvals?id={approval_id}")[1].get("token")
+
+    def approve(self, approval_id):
+        """Play the person: approve a pending request (same as the button)."""
+        return http("POST", self.issuer + "/approve", {"id": approval_id}, {"Accept": "application/json"})[1]

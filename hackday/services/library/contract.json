@@ -1,0 +1,24 @@
+{
+  "name": "library",
+  "description": "A public library: membership and loans. Synthetic.",
+  "operations": {
+    "view_member": {
+      "what": "See the membership: address, home branch, loans",
+      "class": "observe",
+      "reversible": false
+    },
+    "update_address": {
+      "what": "Change the member's address",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "address": "the new address" }
+    },
+    "change_branch": {
+      "what": "Change the home branch where holds are delivered",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "branch": "branch name" }
+    }
+  },
+  "moving_house": ["view_member", "update_address"]
+}

@@ -1,4 +1,4 @@
-"""Shared helpers for the permission slip skeleton. Standard library plus PyJWT."""
+"""Shared helpers for the agentic ecosystem hack day. Standard library plus PyJWT."""
 
 import base64
 import hashlib
@@ -165,3 +165,8 @@ button{padding:.4rem .9rem}input[type=number]{width:5rem}.box{border:1px solid #
 small{color:#555}
 </style>
 """
+
+
+def params_hash(params) -> str:
+    """A stable hash of request parameters, so an approval covers exactly one request's content."""
+    return sha256_b64u(json.dumps(params or {}, sort_keys=True, separators=(",", ":")))

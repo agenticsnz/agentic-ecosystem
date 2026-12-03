@@ -1,0 +1,36 @@
+{
+  "service": "venue",
+  "description": "Mock venue booking service for the permission slip hack day.",
+  "operations": {
+    "list": {
+      "what": "List rooms and whether they are free",
+      "reversible": true,
+      "class": "observe",
+      "limit_applies": false
+    },
+    "hold": {
+      "what": "Hold a room for 24 hours. Can be released.",
+      "reversible": true,
+      "class": "autonomous",
+      "limit_applies": true
+    },
+    "confirm": {
+      "what": "Confirm a held room. Cannot be undone.",
+      "reversible": false,
+      "class": "confirm",
+      "limit_applies": false
+    },
+    "cancel": {
+      "what": "Release a hold",
+      "reversible": true,
+      "class": "autonomous",
+      "limit_applies": false
+    }
+  },
+  "classes": {
+    "observe": "An agent may do this with a slip that names it. Harm weight 0.",
+    "autonomous": "An agent may do this on its own with a slip that names it, within the slip's limit. Harm weight 1.",
+    "confirm": "An agent may propose this, but a human must confirm. Never autonomous. Harm weight 10."
+  },
+  "harm_weight": { "observe": 0, "autonomous": 1, "confirm": 10 }
+}

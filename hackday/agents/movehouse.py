@@ -70,7 +70,14 @@ def main():
                     skipped.append(f"{service}/{step}: {e}")
                     continue
             r = worker.call(service, step, headers=headers, **p)
-            (done if r.get("verdict") == "allow" else skipped).append(f"{service}/{step}")
+            result = r.get("result")
+            if r.get("verdict") != "allow":
+                skipped.append(f"{service}/{step}: refused, {r.get('reason')}")
+            elif isinstance(result, dict) and "error" in result:
+                # Allowed by the rails, but the service couldn't do it: often a parameter it needs that we don't send.
+                skipped.append(f"{service}/{step}: the service said {result['error']!r}")
+            else:
+                done.append(f"{service}/{step}")
 
     print(f"\n[{a.name}] done: {len(done)} steps across {len({d.split('/')[0] for d in done})} services.")
     for s in skipped:

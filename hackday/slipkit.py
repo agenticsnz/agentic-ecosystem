@@ -97,6 +97,8 @@ class Agent:
         if self.verbose:
             v = resp.get("verdict", "?") if isinstance(resp, dict) else "?"
             detail = resp.get("result") if v == "allow" else (resp.get("reason") if isinstance(resp, dict) else resp)
+            if v == "allow" and isinstance(detail, dict) and "error" in detail:
+                v, detail = "failed", f"allowed, but the service said: {detail['error']}"
             print(f"  [{self.name}] {service}/{op:<16} -> {v.upper():<7} {detail}")
         return resp
 

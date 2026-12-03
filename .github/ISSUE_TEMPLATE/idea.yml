@@ -1,0 +1,11 @@
+name: Idea
+description: A change to the rails, docs or the way we work
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What and why
+      description: What it would change, and what problem or finding it answers. Link the gap or hole if there is one
+    validations:
+      required: true

@@ -1,0 +1,21 @@
+name: Gap in the rails
+description: Something a contract or slip couldn't express
+labels: ["gap"]
+body:
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What did you want to express?
+      description: e.g. "a cap per day, not per slip", "two people on one account", "this step needs the other service to go first"
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where did it come up?
+      description: The service, agent or pull request, and what you did instead
+  - type: textarea
+    id: shape
+    attributes:
+      label: What might fix it?
+      description: Optional. A field in the contract, a claim in the slip, a check in the gateway, or "not sure"

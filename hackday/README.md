@@ -111,6 +111,9 @@ The gateway and the person's page are deliberately small. Pick one, write a prob
 - **A better page for the person.** Plain-language summaries: "Your agent changed your address at 3 services and moved your power supply on 20 December."
 - **Services outside Python.** Let a service register a URL instead of a handler, so the gateway forwards to it. Then anyone can build in any language.
 - **Contract checks.** `--check` is basic. What else should a service prove before it joins?
+- **Know who the person is.** The issuer tells the person from an agent only by request type, so anyone who can reach it can write slips, approve or lift a stop. Make the person sign in.
+
+Whatever you find, open an [issue](https://github.com/agenticsnz/agentic-ecosystem/issues/new/choose): a gap, a hole, a bug or an idea. The [roadmap](../docs/roadmap.md) is built from them.
 
 ### Try to break it
 

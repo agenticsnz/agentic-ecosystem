@@ -2,6 +2,8 @@
 
 We are building a live, open agentic ecosystem where members throw agents into a governed marketplace, alongside deliberately malicious ones, and watch how the rules hold up.
 
+**Where it's at:** the [hack day build](../hackday/README.md) runs the core of the authority model on one laptop: signed permission slips, narrowing delegation, approval of exact requests and one-button revocation. The signed log, trust tiers and register below are designed, not built. The [roadmap](roadmap.md) has the order.
+
 ## The idea
 
 Agents will soon act for people across organisations: booking, buying, sharing data. The rules for what an agent may do, on whose say-so, and with what evidence, have not been tested outside slideware. We build a small live world to test them.

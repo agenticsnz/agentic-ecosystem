@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -146,8 +147,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
+class _DualStackServer(ThreadingHTTPServer):
+    """Listen on IPv6 and IPv4 together, so "localhost" (which Windows tries as ::1 first) answers at once."""
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def serve(handler_cls, port, banner):
-    server = ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
+    try:
+        server = _DualStackServer(("::", port), handler_cls)
+    except OSError:  # no IPv6 on this machine
+        server = ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
     print(banner)
     try:
         server.serve_forever()

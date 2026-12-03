@@ -56,7 +56,7 @@ The full design is in `docs/reference-guide.md`, which covers the authority mode
 | `docs/how-a-season-works.md` | Six-week seasons: roles, frozen rules, scoring |
 | `docs/reference-guide.md` | The deep version. Can be handed to an agent along with a role |
 | `docs/roadmap.md` | What's built, and the stages from here. Driven by issues |
-| `.github/` | CI (services load, probes pass on Linux, macOS and Windows, handlers are plain logic), pull request and issue templates |
+| `.github/` | CI (services load, probes pass on Linux and Windows, handlers are plain logic), pull request and issue templates |
 | `hackday/` | **The permission slip**, the 4 December 2026 hack day build. Start with `hackday/README.md` |
 | `hackday/PROBLEM-BRIEF.md` | The hack day problem brief, in the board's sticky format |
 | `hackday/RUNSHEET.md` | How the day runs |

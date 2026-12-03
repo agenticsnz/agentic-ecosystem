@@ -56,7 +56,7 @@ If someone doesn't want to code, they can keep the "what the contract couldn't s
 **Merging:** services each live in their own folder, so they rarely conflict. Rails changes touch shared files, so merge them one at a time and rerun the probes after each.
 
 **Before you merge, every time.** A merged `handler.py` runs on every laptop that pulls main.
-1. The checks are green: every service loads, probes pass on Linux, macOS and Windows, and the handler is plain logic. If the plain-logic check is red, read the handler and decide, and say why in the pull request.
+1. The checks are green: every service loads, probes pass on Linux and Windows, and the handler is plain logic. If the plain-logic check is red, read the handler and decide, and say why in the pull request.
 2. Read the handler. It should be a few lines of dict logic.
 3. The names are generic and the data is synthetic. Coding agents reach for real organisation names.
 4. The description says what the contract couldn't say. If it's blank, ask before merging.

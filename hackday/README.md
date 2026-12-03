@@ -17,12 +17,25 @@ Everything here is a starting position. What breaks when real services hit the r
 
 ## Get running (five minutes)
 
-You need Python 3.10 or later.
+You need Python 3.10 or later and two libraries, PyJWT and cryptography. Get the code:
 
 ```bash
 git clone https://github.com/agenticsnz/agentic-ecosystem
 cd agentic-ecosystem/hackday
-pip install pyjwt cryptography
+```
+
+Then install the libraries. A plain `pip install` fails on many machines now, so use the line for yours:
+
+| Your machine | Install |
+| --- | --- |
+| **Ubuntu, Debian or WSL** | `sudo apt install python3-jwt python3-cryptography` |
+| **macOS** | `python3 -m venv .venv && source .venv/bin/activate && pip install pyjwt cryptography`<br>Run `source .venv/bin/activate` again in every new terminal. |
+| **Windows** | Install Python from python.org (not the Microsoft Store), then `py -m pip install pyjwt cryptography`.<br>Type `py` wherever this page says `python3`. |
+| **Anything else** | `python3 -m venv .venv`, activate it, then `pip install pyjwt cryptography` |
+
+Check it worked: `python3 gateway.py --check` should list three services. Then start the rails:
+
+```bash
 python3 run.py --fresh
 ```
 
@@ -49,6 +62,8 @@ Pick an organisation involved in moving house that isn't here yet: a GP practice
    - `confirm`: it can't be undone, costs money or commits the person, so the person approves each one.
 
    List your part of the move in `moving_house`, in order.
+
+   **Name parameters the way the agent does.** The moving-house agent only knows three: `address` (the new address), `date` (`YYYY-MM-DD`) and `branch` (a branch or site name). It sends only those of the three that your operation lists in `params`, and nothing else. If an operation needs something it doesn't know, like an account number or a reason, the agent won't send it, so your handler gets nothing for it. Make your handler cope with that, and write it down as a gap: contracts don't share a vocabulary yet.
 3. Edit `handler.py`. `handle(op, params, ctx)` gets the person's name in `ctx["person"]` and a dict to keep records in, `ctx["store"]`.
 4. Check it: `python3 gateway.py --check`.
 5. Restart `run.py` and run `agents/movehouse.py --auto`. Your service is now part of the move, with no change to the agent.

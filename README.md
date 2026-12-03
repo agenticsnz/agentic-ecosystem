@@ -15,7 +15,9 @@ A live, open, governed world for testing how software agents should be given aut
 | [Pitch brief](docs/pitch-brief.md) | The idea in one short page |
 | [How a season works](docs/how-a-season-works.md) | Roles, the six-week run, the rules that stay fixed, scoring |
 | [Reference guide](docs/reference-guide.md) | How the ecosystem fits together, the authority model, threat model, standards and international reference points. Written so it can be handed to an agent along with a role |
-| [Moving house on open rails](hackday/README.md) | The 4 December hack day: a working gateway, permission slips and plug-in services, to grow into a small agentic ecosystem in a day |
+| [The permission slip](hackday/README.md) | The 4 December hack day: open rails for agents. A working gateway, permission slips the person controls, and plug-in services, starting with moving house |
+
+New here, or briefing an AI agent? [CLAUDE.md](CLAUDE.md) has the vision, the principles, the decisions already made and how to work in this repo.
 
 ## Getting involved
 

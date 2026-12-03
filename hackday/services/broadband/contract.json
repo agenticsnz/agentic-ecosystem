@@ -1,0 +1,24 @@
+{
+  "name": "broadband",
+  "description": "A synthetic broadband provider.",
+  "operations": {
+    "view_account": {
+      "what": "See the billing address and any installation booking",
+      "class": "observe",
+      "reversible": false
+    },
+    "update_billing_address": {
+      "what": "Change the billing address; it can be changed back",
+      "class": "autonomous",
+      "reversible": true,
+      "params": { "address": "new billing address" }
+    },
+    "book_installation": {
+      "what": "Book a broadband installation for a fixed NZD 80 fee",
+      "class": "confirm",
+      "reversible": false,
+      "params": { "address": "installation address", "date": "YYYY-MM-DD" }
+    }
+  },
+  "moving_house": ["view_account", "update_billing_address", "book_installation"]
+}

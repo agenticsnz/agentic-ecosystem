@@ -15,7 +15,7 @@ A live, open, governed world for testing how software agents should be given aut
 | [Pitch brief](docs/pitch-brief.md) | The idea in one short page |
 | [How a season works](docs/how-a-season-works.md) | Roles, the six-week run, the rules that stay fixed, scoring |
 | [Reference guide](docs/reference-guide.md) | How the ecosystem fits together, the authority model, threat model, standards and international reference points. Written so it can be handed to an agent along with a role |
-| [The permission slip](hackday/README.md) | A running skeleton of bounded, revocable agent consent, built for the 4 December hack day. The first concrete piece of the authority model |
+| [Break the permission slip](hackday/README.md) | The 4 December hack day: a running permission slip for agents, with holes to capture, close and turn into the referee's first test kit |
 
 ## Getting involved
 

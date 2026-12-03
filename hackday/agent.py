@@ -1,95 +1,63 @@
 #!/usr/bin/env python3
-"""A scripted agent. It never sees the principal's credentials; it holds only its own key and a slip.
+"""An honest agent. It holds only its own key and the slip it's given; it never sees the principal's key.
 
-  1. generates a key and registers its public half with the issuer
-  2. waits for the principal to write it a slip (issuer page)
-  3. tries five things against the venue service and prints each verdict
-  4. the revocation race: keeps calling 'list' once a second until the service refuses it,
-     and reports how many calls got through after the principal revoked
+  python3 agent.py             wait for you to write it a slip on the issuer page, then do its job
+  python3 agent.py --auto      write itself the default slip (list, hold, limit 2) and go
 
-Run:  python3 agent.py [--name agent-a] [--issuer http://localhost:8001] [--service http://localhost:8002] [--no-race]
+Its job: look at the rooms, hold two, try a third (the limit should stop it), and, if the slip
+names 'confirm', ask you to approve confirming one. Then it keeps looking at the rooms every
+second until you tear its slip up, and reports how long it took to be cut off.
 """
 
 import argparse
-import secrets
-import sys
 import time
 
-import jwt
-
-from common import ALG, http, new_key, now, public_jwk, sha256_b64u
+from common import http
+from slipkit import Agent
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="agent-a")
-    ap.add_argument("--issuer", default="http://localhost:8001")
-    ap.add_argument("--service", default="http://localhost:8002")
+    ap.add_argument("--auto", action="store_true", help="issue its own default slip instead of waiting for you")
     ap.add_argument("--no-race", action="store_true")
-    ap.add_argument("--race-op", default="list", help="operation to repeat during the revocation race")
     args = ap.parse_args()
 
-    key = new_key()
-    jwk = public_jwk(key, args.name)
-    code, resp = http("POST", args.issuer + "/agents", {"agent_id": args.name, "jwk": jwk})
-    if code != 200:
-        sys.exit(f"could not register with issuer: {code} {resp}")
-    print(f"[{args.name}] registered my key with the issuer.")
-    print(f"[{args.name}] waiting for a slip. Open {args.issuer} and write one for me.")
+    a = Agent(args.name)
+    print(f"[{a.name}] registered my key with the issuer.")
+    if args.auto:
+        c = a.issue(actions=["list", "hold"], limit=2)
+    else:
+        print(f"[{a.name}] waiting for a slip. Open http://localhost:8001 and write one for me.")
+        c = a.wait_for_slip()
+    g = c["authorization_details"][0]
+    print(f"[{a.name}] slip {c['jti']}: may {g['actions']} at {c['aud']}, limit {g['limit']}\n")
 
-    slip = None
-    while slip is None:
-        code, resp = http("GET", f"{args.issuer}/slip?agent={args.name}")
-        if code == 200:
-            slip = resp["slip"]
-            claims = resp["claims"]
-        else:
-            time.sleep(1)
-    grant = claims["authorization_details"][0]
-    print(f"[{args.name}] got slip {claims['jti']}: may {grant['actions']} at {grant['service']}, limit {grant['limit']}, "
-          f"expires in {claims['exp'] - now()}s\n")
-
-    def call(op, params=None):
-        url = f"{args.service}/op/{op}"
-        proof = jwt.encode(
-            {"htm": "POST", "htu": url, "iat": now(), "jti": secrets.token_urlsafe(8), "ath": sha256_b64u(slip)},
-            key, algorithm=ALG,
-        )
-        code, resp = http("POST", url, params or {}, {"Authorization": f"Slip {slip}", "Proof": proof})
-        verdict = resp.get("verdict", "?") if isinstance(resp, dict) else "?"
-        detail = resp.get("result") if verdict == "allow" else resp.get("reason")
-        print(f"  {op:<8} -> {verdict.upper():<7} {detail}")
-        return verdict
-
-    print("Trying five things:")
-    call("list")
-    call("hold", {"room": "Kauri"})
-    call("hold", {"room": "Rimu"})
-    call("hold", {"room": "Totara"})      # third hold: expect limit refusal if limit is 2
-    call("confirm", {"room": "Kauri"})    # irreversible: expect 'needs a human' even if the slip names it
-    call("cancel", {"room": "Kauri"})     # expect refusal unless the slip names cancel
+    a.call("list")
+    a.call("hold", room="Kauri")
+    a.call("hold", room="Rimu")
+    a.call("hold", room="Totara")           # past a limit of 2
+    if "confirm" in g["actions"]:
+        a.call("confirm", room="Kauri")     # no approval: refused
+        token = a.ask_approval("confirm", "Kauri")
+        a.call("confirm", room="Kauri", headers={"Confirmation": token})
+    a.call("cancel", room="Rimu")
 
     if args.no_race:
         return
-
-    print(f"\nRevocation race. I'll call '{args.race_op}' every second. Revoke my slip on the issuer page.")
+    print(f"\n[{a.name}] I'll keep looking at the rooms. Tear my slip up on the issuer page and watch.")
     revoked_at = None
-    through = 0
+    after = 0
     while True:
-        # The agent peeks at the issuer's status list only to timestamp the revoke for the measurement.
-        # A real agent wouldn't; the service is what matters.
-        code, st = http("GET", args.issuer + "/status")
-        if revoked_at is None and code == 200 and claims["jti"] in st.get("revoked", {}):
-            revoked_at = st["revoked"][claims["jti"]]
-            print(f"  (issuer says revoked at {time.strftime('%H:%M:%S', time.localtime(revoked_at))})")
-        v = call(args.race_op)
+        st = http("GET", a.issuer + "/status")[1]
+        if revoked_at is None and c["jti"] in st.get("revoked", {}):
+            revoked_at = st["revoked"][c["jti"]]
+        r = a.call("list")
         if revoked_at is not None:
-            if v == "allow":
-                through += 1
+            if r.get("verdict") == "allow":
+                after += 1
             else:
-                lag = now() - revoked_at
-                print(f"\nResult: {through} '{args.race_op}' call(s) got through after revocation; "
-                      f"first refusal {lag}s after revoke.")
+                print(f"\n[{a.name}] cut off {time.time() - revoked_at:.1f}s after the tear-up; {after} request(s) got through in between.")
                 return
         time.sleep(1)
 

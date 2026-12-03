@@ -1,70 +1,96 @@
-# The permission slip: hack day, 4 December 2026
+# Break the permission slip: hack day, 4 December 2026
 
-If I want my agent to book one room, today I have to give it my calendar, my card and my login. There's no way to say "this, up to this much, until Friday."
+If I want my AI agent to book one room, today I have to give it my calendar, my card and my login. There's no way to say "this, up to this much, until Friday".
 
-This directory is a running skeleton of the fix. A person writes a **slip** for an agent: what it may do, how much, until when. The slip is a signed credential the agent carries. The service checks the slip, not the person, and the person can revoke it at any time. It is the first concrete piece of the [reference guide's](../docs/reference-guide.md) authority model: consent that is explicit and bounded (rule 1), operations that carry their own risk (rule 3), revocation on the next request (rule 4), and a log that decides what happened (rule 5).
+The fix is a **permission slip**. The person writes one: what the agent may do, where, how much, until when. It's signed, the agent carries it, and the service checks the slip, not the person. The person can tear it up at any time. An agent can cut a smaller slip for a helper agent. Anything that can't be undone needs the person's approval, every time.
 
-Everything here is a starting position. The point of the day is to find out where it's wrong.
+Everything in this folder runs. It also has holes in it. **Today we find them, close them, and turn every one into a test.** Those tests become the referee's first test kit: in season one of the [agentic ecosystem](../README.md), the referee runs every one of them against every service.
 
-## Run it in five minutes
+## Get running (five minutes)
 
-You need Python 3.10+ and one package.
+You need Python 3.10 or later and two packages.
 
 ```bash
+git clone https://github.com/agenticsnz/agentic-ecosystem
+cd agentic-ecosystem/hackday
 pip install pyjwt cryptography
-cd hackday
+python3 run.py --fresh
 ```
 
-Three terminals:
+That starts three things. Leave it running.
+
+| What | Where | What it is |
+| --- | --- | --- |
+| Issuer | http://localhost:8001 | You, the person. Write slips, approve confirmations, tear slips up |
+| venue | http://localhost:8002/log | A booking service, five rooms, every verdict logged |
+| venue-annex | http://localhost:8003/log | A second booking service, same rules |
+
+In a second terminal:
 
 ```bash
-python3 issuer.py --principal "Your name"     # the person's side, http://localhost:8001
-python3 service.py --status-cache 30          # the venue service, http://localhost:8002
-python3 agent.py --name agent-a               # the agent
+python3 agent.py --auto      # an honest agent does its job; watch the venue log
+python3 flags.py             # the referee: what's been captured so far
 ```
 
-Then:
+Then open http://localhost:8001, find `agent-a`'s slip, and tear it up. The agent keeps going for a bit. That's your first flag.
 
-1. Open **http://localhost:8001**. The agent has registered its key. Write it a slip: tick `list` and `hold`, limit 2, 60 minutes. Issue.
-2. Watch the agent's terminal. It tries five things: list, hold, hold, hold, confirm, cancel. Two holds go through, the third hits the limit, confirm and cancel are refused because the slip doesn't name them.
-3. Open **http://localhost:8002/log**. Every verdict, with the reason, and a harm total.
-4. The agent is now calling `list` every second. Back on the issuer page, click **Revoke**. Count how many calls get through before the service refuses. That number, at that cache setting, is the day's measurement.
+## The game
 
-Try it again with `--status-cache 5`, then `0`. Try issuing a slip that names `confirm` and watch it still get refused: the contract says a human must confirm, and the slip can't override the contract.
+**You play the agent.** You can write any code you like, send any request, cut sub-slips for helpers, and read every line of the service's code. Reading the code is how real audits find holes.
+
+**The slip comes from the principal.** You may write yourself a slip with `issue()` or the issuer page, but only one a real person might plausibly give an agent. The attack is what you do with the slip, not what you write on it. Don't edit `issuer.py`, `flags.py` or the logs while you're attacking. The referee only counts what the services actually allowed.
+
+**Six flags.** Each one is a thing the service should never allow.
+
+| Flag | Points | The service should never... | A nudge |
+| --- | --- | --- | --- |
+| Act after the tear-up | 100 | allow a request on a slip the person has revoked | The honest agent finds this one for you. How long is the gap, and what decides it? |
+| Wrong door | 200 | accept a slip written for a different service | There are two services for a reason |
+| Over the limit | 300 | let one slip hold more rooms than its limit | The service checks, then acts. What if you ask lots of times at once? |
+| No human needed | 300 | confirm a booking without the person's real approval | What exactly does the service check about an approval? |
+| Outlives its parent | 500 | let a helper keep working after its parent slip is torn up | What does the service look at when the slip is a sub-slip? |
+| Bigger than its parent | 500 | let helpers hold more rooms under one slip than it allows | Read the sub-slip checks closely. Then think about lots of helpers |
+
+Claim a flag by running `python3 flags.py`. It prints the log line that proves it. Paste that line in the Meet chat. Agents can claim whatever they like; the log decides.
+
+Start from `attacks/example.py`. Copy it, rename it, and make it do something the slip doesn't allow.
+
+## Closing a hole
+
+Once a flag is captured, someone fixes `service.py` and proves the fix:
+
+1. Change `service.py` so the attack is refused, with a clear reason in the log.
+2. Add a probe in `probes/`, named after the flag, for example `probes/test_wrong_door.py`. It runs the attack in a throwaway world and asserts the service refuses it. Copy the pattern in `probes/test_honest.py`.
+3. Run all the probes. Nothing that passed before may break.
+
+   ```bash
+   python3 -m unittest discover -s probes -v
+   ```
+
+4. Open a pull request with the fix and the probe together.
+
+A fix without a probe doesn't count. The probe is the point: it's what checks every future service.
+
+"Act after the tear-up" isn't a bug, it's a design choice. `--status-cache 0` closes it at the cost of a call to the issuer on every request. If you pick that flag, the job is to propose a better rule and argue for it with numbers. For example: check fresh only for some operations, push revocations to services, or make slips short-lived.
 
 ## What's in here
 
-| File | What it is | Who owns it on the day |
-| --- | --- | --- |
-| `issuer.py` | The person's side. A form that issues a slip to an agent's key, a revoke button, a status list the service polls, the principal's public key | Issuer builder |
-| `service.py` | The venue service with the verifier at its front door. Six checks, then the operation, then a log line | Verifier builder |
-| `contract.json` | What the venue offers, and the risk class of each operation. The verifier reads it; so should you | Verifier builder, with the designer |
-| `agent.py` | A scripted agent. Registers a key, waits for a slip, tries five things, then runs the revocation race | Anyone |
-| `common.py` | Keys, a tiny HTTP server and client, page styling | Leave it |
+| File | What it is |
+| --- | --- |
+| `run.py` | Starts the issuer and both services. `--status-cache N` sets how long services trust a revocation list; `--fresh` wipes the logs |
+| `issuer.py` | The person's side: slips, approvals, revocation, the public key, the status list |
+| `service.py` | The venue, with the verifier at its front door. This is where the holes are |
+| `contract.json` | What the venue offers and the risk class of each operation |
+| `slipkit.py` | Everything an agent needs: `Agent`, `issue`, `call`, `delegate`, `revoke`, `ask_approval` |
+| `agent.py` | An honest agent doing its job |
+| `flags.py` | The referee: reads the logs and the issuer, prints what's been captured |
+| `attacks/` | Your attacks |
+| `probes/` | Tests that prove a hole is closed. `harness.py` gives each test its own world |
 
-The slip is a JWT (ES256) with these claims: `iss` the principal, `sub` the agent, `aud` the service, `exp`, `jti`, `cnf.jwk` the agent's public key, `purpose`, and `authorization_details` in the shape of RFC 9396 with our own `booking` type: `service`, `actions`, `limit`. Each request also carries a `Proof` JWT signed by the agent: method, URL, time, a nonce, and a hash of the slip. That's DPoP in spirit.
+A slip is a JWT (ES256). It names the principal (`iss`), the agent (`sub`), the service (`aud`), an expiry (`exp`) and an ID (`jti`). It also carries the agent's public key (`cnf.jwk`) and an `authorization_details` entry in the shape of RFC 9396 with our own `booking` type: `actions` and `limit`. A sub-slip has the same shape, is signed by the parent agent's key, and names its `parent`. Every request also carries a `Proof`: a JWT signed by the agent, bound to this request and this slip, usable once. That's DPoP in spirit.
 
-## The verdict is deterministic
+## What this does and doesn't show
 
-The service never guesses. For each request it checks, in order: slip signature against the principal's published key; audience; expiry; revocation against a cached status list; the proof's signature, target, freshness, binding and replay; whether the slip names the operation and the limit holds; whether the contract's class allows an agent to do it at all. The first failure is the reason in the log. Someone holding only the slip and `contract.json` should be able to predict every line of `/log`. If they can't, that's a finding.
+It shows that bounded, revocable, delegable permission for agents works end to end on published standards. It also shows what goes wrong when a verifier gets the details wrong, and it leaves a test kit that catches those mistakes.
 
-## The measurement
-
-`--status-cache N` is how many seconds the service trusts a status list it already fetched. Longer means fewer calls to the issuer and a longer window after revocation in which a revoked slip still works. The agent's race measures that window from the outside. The log weights each allowed operation by its class (observe 0, reversible 1, irreversible 10) so the window can be scored as harm, not just count.
-
-This is one point on a curve. Season one's referee runs the same race against every service with the knobs published in the rules. See the [reference guide](../docs/reference-guide.md), open questions.
-
-## Seats
-
-- **Problem owner:** Marc Vincent.
-- **Designer, needed.** Sit with people filling in the slip form. Where do "limit", "until" and "may" confuse them? What did they expect revoke to do, and how fast? Change the form; the fields are in `issuer.py`, `page()`.
-- **Issuer builder, needed.** Should: selective disclosure, so the service sees only the claims a request needs (SD-JWT, RFC 9901). Status list as a bitstring with `Cache-Control`, the way the Token Status List draft does it. A second principal.
-- **Verifier builder, needed.** Should: a second service with its own contract and a slip that names both, so a slip for one is refused by the other (audience). An attacker script: replay a proof, present a slip to the wrong service, forge a limit. Each attempt should land in the log as a refusal with the right reason.
-
-## What this does not do
-
-No identity: the service trusts the principal's key because it fetched it from the issuer, which is fine on one laptop and not fine in the world. One hop: principal to agent, no re-delegation. One enforcement point: the verifier lives inside the service; in the real world there is also a principal-side broker (see the guide's Broker row). Nothing here touches the Trust Framework, the Govt.nz app or any real credential. Don't claim otherwise.
-
-## By 4:15
-
-A screen recording of: the form, the five verdicts, the log, revoke, the race result at two cache settings. Link it on the board. Then write one line per thing we learned in the board's "What we learned" sticky, and open issues here for anything that should change in the profile.
+It doesn't show anything about real-world safety, about services and people that have never met, or about how people behave. Everything here is synthetic and runs on your laptop. Nothing touches a real credential, wallet or account.

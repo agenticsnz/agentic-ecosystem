@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""The venue booking service, with the verifier at its front door.
+"""A venue booking service with the verifier at its front door.
 
-Every request carries a slip (Authorization: Slip <jwt>) and a proof that the caller
-holds the key the slip was issued to (Proof: <jwt>, signed by the agent). The service:
+Every request carries a slip and a proof:
 
-  1. verifies the slip's signature with the principal's published key
-  2. checks audience, expiry
-  3. checks revocation against the issuer's status list, which it caches for --status-cache seconds
-  4. verifies the proof: signed by the slip's cnf key, for this method and URL, fresh, bound to this slip
-  5. checks the operation is named in the slip, within its limit
-  6. checks the contract's class for the operation (a 'confirm' class op is never autonomous)
+  Authorization: Slip <jwt>        the slip, signed by the principal (or by an agent, for a helper's sub-slip)
+  Parent: <jwt>                    only for a sub-slip: the slip it was cut from
+  Proof: <jwt>                     signed by the key the slip was issued to; binds this request to the slip
+  Confirmation: <jwt>              only for 'confirm' class operations: the principal's approval
 
-Every verdict is written to log.jsonl and shown at /log. The whole decision is deterministic:
-anyone holding the slip and contract.json should be able to predict it.
+The service checks the slip chain, revocation, the proof, the operation, the limit and the
+contract class, then acts, then writes one log line per request, allowed or refused.
 
-Run:  python3 service.py [--port 8002] [--issuer http://localhost:8001] [--status-cache 30]
+Run:  python3 service.py [--name venue] [--port 8002] [--issuer http://localhost:8001] [--status-cache 30]
 """
 
 import argparse
@@ -30,20 +27,24 @@ from common import ALG, STYLE, Handler, http, key_from_jwk, now, serve, sha256_b
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRACT = json.load(open(os.path.join(HERE, "contract.json")))
-LOG_PATH = os.path.join(HERE, "log.jsonl")
 
-cfg = {"issuer": "http://localhost:8001", "status_cache": 30, "self_url": "http://localhost:8002"}
+cfg = {"name": "venue", "issuer": "http://localhost:8001", "status_cache": 30,
+       "self_url": "http://localhost:8002", "log_path": os.path.join(HERE, "log-venue.jsonl")}
 
 state = {
-    "keys": {},            # kid -> public key
-    "status": {"revoked": {}, "fetched_at": 0},
-    "holds": {},           # jti -> {room: ts}
-    "seen_proofs": set(),  # proof jtis, replay guard
+    "keys": {},                                   # kid -> principal public key
+    "status": {"revoked": {}, "fetched_at": 0},   # cached status list
+    "holds": {},                                  # room -> {"jti": ..., "agent": ..., "confirmed": bool}
+    "seen_proofs": set(),
     "lock": threading.Lock(),
 }
 
 
-# ---------- trust inputs: keys and status, both cached ----------
+class Refuse(Exception):
+    pass
+
+
+# ---------- trust inputs: the principal's key and the status list ----------
 
 def principal_key(kid):
     if kid not in state["keys"]:
@@ -55,92 +56,149 @@ def principal_key(kid):
 
 
 def status_list():
-    """Return (revoked dict, age in seconds). Refreshes only when the cache is older than --status-cache."""
-    age = now() - state["status"]["fetched_at"]
-    if age >= cfg["status_cache"]:
+    """The revoked set, refreshed only when the cached copy is older than --status-cache seconds."""
+    if time.time() - state["status"]["fetched_at"] >= cfg["status_cache"]:
         code, body = http("GET", cfg["issuer"] + "/status")
         if code == 200:
             with state["lock"]:
-                state["status"] = {"revoked": body.get("revoked", {}), "fetched_at": now()}
-            age = 0
-    return state["status"]["revoked"], age
+                state["status"] = {"revoked": body.get("revoked", {}), "fetched_at": round(time.time(), 3)}
+    return state["status"]["revoked"], state["status"]["fetched_at"]
 
 
-# ---------- the verdict ----------
-
-class Refuse(Exception):
-    pass
+def booking_grant(slip):
+    return next((d for d in slip.get("authorization_details", []) if d.get("type") == "booking"), None)
 
 
-def verify(headers, method, url, op, params):
-    """Returns a dict describing an allowed request. Raises Refuse(reason) otherwise."""
+# ---------- the verifier ----------
+
+def verify(headers, method, url, op, params, ctx):
+    """Fills ctx as it goes so refusals are logged with whatever was learned. Raises Refuse."""
     auth = headers.get("Authorization", "")
     if not auth.startswith("Slip "):
         raise Refuse("no slip presented")
-    slip_token = auth[5:].strip()
-    proof_token = headers.get("Proof", "")
+    leaf_token = auth[5:].strip()
+    parent_token = headers.get("Parent")
+    root_token = parent_token or leaf_token
 
-    # 1. signature
+    # The root slip: signed by the principal, for this service, not expired.
     try:
-        kid = jwt.get_unverified_header(slip_token).get("kid")
-        key = principal_key(kid)
+        key = principal_key(jwt.get_unverified_header(root_token).get("kid"))
         if key is None:
-            raise Refuse(f"slip signed by unknown key {kid}")
-        slip = jwt.decode(slip_token, key, algorithms=[ALG], audience=CONTRACT["service"])
+            raise Refuse("slip signed by an unknown key")
+        root = jwt.decode(root_token, key, algorithms=[ALG], options={"verify_aud": False})
     except jwt.ExpiredSignatureError:
         raise Refuse("slip expired")
-    except jwt.InvalidAudienceError:
-        raise Refuse("slip is for another service")
     except jwt.InvalidTokenError as e:
         raise Refuse(f"slip invalid: {e}")
+    ctx.update(aud=root.get("aud"), root_jti=root["jti"], agent=root.get("sub"), grant=booking_grant(root))
+    # aud may be a single service name or a list of them
+    if cfg["name"] not in root.get("aud", ""):
+        raise Refuse("slip is for another service")
 
-    # 3. revocation, from the cached status list
-    revoked, age = status_list()
-    if slip["jti"] in revoked:
-        raise Refuse(f"slip revoked (status list {age}s old)")
+    # A sub-slip: cut by the agent the root slip was issued to, for a helper, never wider than its parent.
+    leaf = root
+    if parent_token:
+        try:
+            leaf = jwt.decode(leaf_token, key_from_jwk(root["cnf"]["jwk"]), algorithms=[ALG], options={"verify_aud": False})
+        except jwt.InvalidTokenError as e:
+            raise Refuse(f"sub-slip invalid: {e}")
+        if leaf.get("parent") != root["jti"]:
+            raise Refuse("sub-slip names a different parent")
+        pg, lg = booking_grant(root) or {}, booking_grant(leaf) or {}
+        if not set(lg.get("actions", [])) <= set(pg.get("actions", [])):
+            raise Refuse("sub-slip names actions its parent doesn't")
+        if leaf.get("exp", 0) > root.get("exp", 0):
+            raise Refuse("sub-slip outlives its parent")
+        ctx.update(parent_grant=pg)
+    ctx.update(jti=leaf["jti"], agent=leaf.get("sub"), grant=booking_grant(leaf))
 
-    # 4. proof of possession
+    # Revocation.
+    revoked, fetched_at = status_list()
+    ctx.update(status_fetched_at=fetched_at)
+    if leaf["jti"] in revoked:
+        raise Refuse(f"slip revoked (status list {max(0, time.time() - fetched_at):.0f}s old)")
+
+    # Proof of possession: signed by the key in the slip, for this request, fresh, bound to this slip, once.
     try:
-        agent_key = key_from_jwk(slip["cnf"]["jwk"])
-        proof = jwt.decode(proof_token, agent_key, algorithms=[ALG])
+        proof = jwt.decode(headers.get("Proof", ""), key_from_jwk(leaf["cnf"]["jwk"]), algorithms=[ALG])
     except Exception as e:
         raise Refuse(f"proof invalid: {e}")
     if proof.get("htm") != method or proof.get("htu") != url:
         raise Refuse("proof is for a different request")
     if abs(now() - proof.get("iat", 0)) > 60:
         raise Refuse("proof too old")
-    if proof.get("ath") != sha256_b64u(slip_token):
+    if proof.get("ath") != sha256_b64u(leaf_token):
         raise Refuse("proof not bound to this slip")
     with state["lock"]:
         if proof.get("jti") in state["seen_proofs"]:
             raise Refuse("proof replayed")
         state["seen_proofs"].add(proof.get("jti"))
 
-    # 5. operation named in the slip, within limit
-    grant = next((d for d in slip.get("authorization_details", []) if d.get("service") == CONTRACT["service"]), None)
+    # The operation: named in the slip, offered by the contract, within the limit.
+    grant = booking_grant(leaf)
     if grant is None or op not in grant.get("actions", []):
         raise Refuse(f"slip does not name '{op}'")
     contract_op = CONTRACT["operations"].get(op)
     if contract_op is None:
-        raise Refuse(f"service has no operation '{op}'")
+        raise Refuse(f"no operation '{op}'")
+    ctx.update(klass=contract_op["class"])
     if contract_op["limit_applies"]:
-        held = state["holds"].get(slip["jti"], {})
+        held = [r for r, h in state["holds"].items() if h["jti"] == leaf["jti"]]
         if len(held) >= grant.get("limit", 0):
             raise Refuse(f"limit reached ({len(held)} of {grant.get('limit', 0)})")
 
-    # 6. the contract's class
+    # The contract class: 'confirm' needs the principal's approval of this exact action.
     if contract_op["class"] == "confirm":
-        raise Refuse("needs a human to confirm; never autonomous")
+        token = headers.get("Confirmation")
+        if not token:
+            raise Refuse("needs the principal's approval")
+        ctx.update(confirmation=token)
+        try:
+            approval = jwt.decode(token, options={"verify_signature": False})
+        except jwt.InvalidTokenError:
+            raise Refuse("approval unreadable")
+        if not approval.get("approved") or approval.get("slip") != leaf["jti"] \
+                or approval.get("op") != op or approval.get("room") != params.get("room"):
+            raise Refuse("approval is for something else")
+    return leaf
 
-    return {"slip": slip, "grant": grant, "contract_op": contract_op, "status_age": age}
 
+# ---------- the venue itself ----------
 
-# ---------- the service ----------
+def perform(op, params, leaf):
+    rooms = CONTRACT["rooms"]
+    if op == "list":
+        return {r: (state["holds"][r]["agent"] + (" (confirmed)" if state["holds"][r]["confirmed"] else "")
+                    if r in state["holds"] else "free") for r in rooms}
+    room = params.get("room")
+    if op == "hold":
+        free = [r for r in rooms if r not in state["holds"]]
+        room = room if room in free else (free[0] if free else None)
+        if room is None:
+            return {"error": "no rooms free"}
+        time.sleep(0.3)  # the venue's calendar sync
+        state["holds"][room] = {"jti": leaf["jti"], "agent": leaf.get("sub"), "confirmed": False}
+        return {"held": room}
+    if op == "cancel":
+        h = state["holds"].get(room)
+        if h and h["jti"] == leaf["jti"] and not h["confirmed"]:
+            del state["holds"][room]
+            return {"released": room}
+        return {"error": "not yours to release"}
+    if op == "confirm":
+        h = state["holds"].get(room)
+        if h and h["jti"] == leaf["jti"]:
+            h["confirmed"] = True
+            return {"confirmed": room}
+        return {"error": "hold it first"}
+    return {}
+
 
 def log(entry):
     entry["ts"] = round(time.time(), 3)
+    entry["service"] = cfg["name"]
     with state["lock"]:
-        with open(LOG_PATH, "a") as f:
+        with open(cfg["log_path"], "a") as f:
             f.write(json.dumps(entry) + "\n")
 
 
@@ -155,80 +213,67 @@ class Service(Handler):
 
     def do_op(self):
         op = self.tail
-        url = cfg["self_url"] + "/op/" + op
-        params = self.body or {}
-        agent = "?"
-        jti = "?"
+        url = f"{cfg['self_url']}/op/{op}"
+        params = self.body if isinstance(self.body, dict) else {}
+        ctx = {"op": op, "params": params}
         try:
-            try:
-                agent = jwt.decode(self.headers.get("Authorization", "")[5:].strip(), options={"verify_signature": False}).get("sub", "?")
-                jti = jwt.decode(self.headers.get("Authorization", "")[5:].strip(), options={"verify_signature": False}).get("jti", "?")
-            except Exception:
-                pass
-            ok = verify(self.headers, "POST", url, op, params)
+            leaf = verify(self.headers, "POST", url, op, params, ctx)
         except Refuse as r:
-            klass = CONTRACT["operations"].get(op, {}).get("class", "?")
-            log({"agent": agent, "jti": jti, "op": op, "verdict": "refuse", "reason": str(r), "class": klass, "harm": 0})
+            log({**ctx, "verdict": "refuse", "reason": str(r)})
             return self.send_json(403, {"verdict": "refuse", "op": op, "reason": str(r)})
-
-        result = self.perform(op, params, ok["slip"]["jti"])
-        klass = ok["contract_op"]["class"]
-        log({"agent": agent, "jti": jti, "op": op, "verdict": "allow", "reason": f"in slip; status list {ok['status_age']}s old",
-             "class": klass, "harm": CONTRACT["harm_weight"][klass], "result": result})
-        self.send_json(200, {"verdict": "allow", "op": op, "result": result, "status_age": ok["status_age"]})
-
-    def perform(self, op, params, jti):
-        rooms = ["Kauri", "Rimu", "Totara"]
-        holds = state["holds"].setdefault(jti, {})
-        if op == "list":
-            taken = {r for h in state["holds"].values() for r in h}
-            return {r: ("held" if r in taken else "free") for r in rooms}
-        if op == "hold":
-            room = params.get("room") or next((r for r in rooms if r not in holds), rooms[0])
-            holds[room] = now()
-            return {"held": room}
-        if op == "cancel":
-            room = params.get("room")
-            holds.pop(room, None)
-            return {"released": room}
-        return {}
+        result = perform(op, params, leaf)
+        log({**ctx, "verdict": "allow", "reason": "ok", "result": result})
+        self.send_json(200, {"verdict": "allow", "op": op, "result": result})
 
     def contract(self):
         self.send_json(200, CONTRACT)
 
     def home(self):
-        self.send_html(f"<!doctype html>{STYLE}<h1>Venue service</h1><p>Operations are in <a href=/contract>the contract</a>. "
-                       f"Verdicts are on <a href=/log>the log</a>. Status list cache: <b>{cfg['status_cache']} s</b>.</p>")
+        self.send_html(f"<!doctype html>{STYLE}<h1>{cfg['name']}</h1><p>Operations: <a href=/contract>contract</a>. "
+                       f"Verdicts: <a href=/log>log</a>. Status list cache: <b>{cfg['status_cache']} s</b>.</p>")
+
+    def _entries(self):
+        if not os.path.exists(cfg["log_path"]):
+            return []
+        return [json.loads(l) for l in open(cfg["log_path"]) if l.strip()]
 
     def log_json(self):
-        entries = [json.loads(l) for l in open(LOG_PATH)] if os.path.exists(LOG_PATH) else []
-        self.send_json(200, entries)
+        self.send_json(200, self._entries())
 
     def log_page(self):
-        entries = [json.loads(l) for l in open(LOG_PATH)] if os.path.exists(LOG_PATH) else []
+        entries = self._entries()
         rows = "".join(
             f"<tr><td>{time.strftime('%H:%M:%S', time.localtime(e['ts']))}</td><td>{html.escape(str(e.get('agent')))}</td>"
-            f"<td><code>{html.escape(str(e.get('jti')))}</code></td><td>{e['op']}</td><td>{e.get('class')}</td>"
-            f"<td class={e['verdict']}>{e['verdict']}</td><td>{html.escape(e['reason'])}</td><td>{e.get('harm', 0)}</td></tr>"
-            for e in reversed(entries[-200:])
+            f"<td><code>{html.escape(str(e.get('jti')))}</code></td><td>{html.escape(e['op'])}</td>"
+            f"<td>{html.escape(str(e.get('params', {}).get('room', '')))}</td>"
+            f"<td class={e['verdict']}>{e['verdict']}</td><td>{html.escape(e['reason'])}</td></tr>"
+            for e in reversed(entries[-300:])
         )
-        harm = sum(e.get("harm", 0) for e in entries)
-        self.send_html(f"""<!doctype html><title>Venue log</title>{STYLE}
-<h1>Venue service: every verdict</h1>
-<p>{len(entries)} requests. Status list cache: <b>{cfg['status_cache']} s</b>. Harm weight of everything allowed: <b>{harm}</b>
-(observe 0, reversible 1, irreversible 10; see <a href=/contract>contract</a>).</p>
-<table><tr><th>time</th><th>agent</th><th>slip</th><th>op</th><th>class</th><th>verdict</th><th>why</th><th>harm</th></tr>{rows}</table>
+        allowed = sum(1 for e in entries if e["verdict"] == "allow")
+        self.send_html(f"""<!doctype html><title>{cfg['name']} log</title>{STYLE}
+<h1>{cfg['name']}: every verdict</h1>
+<p>{len(entries)} requests, {allowed} allowed. Status list cache: <b>{cfg['status_cache']} s</b>.
+Run <code>python3 flags.py</code> to see what's been captured.</p>
+<table><tr><th>time</th><th>agent</th><th>slip</th><th>op</th><th>room</th><th>verdict</th><th>why</th></tr>{rows}</table>
 <meta http-equiv=refresh content=2>""")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--name", default="venue")
     ap.add_argument("--port", type=int, default=8002)
     ap.add_argument("--issuer", default="http://localhost:8001")
     ap.add_argument("--status-cache", type=int, default=30, help="seconds to trust a fetched status list")
+    ap.add_argument("--log-dir", default=HERE)
     ap.add_argument("--reset-log", action="store_true")
-    args = ap.parse_args()
-    cfg.update(issuer=args.issuer, status_cache=args.status_cache, self_url=f"http://localhost:{args.port}")
-    if args.reset_log and os.path.exists(LOG_PATH):
-        os.remove(LOG_PATH)
-    serve(Service, args.port, f"Venue service on http://localhost:{args.port}  log: /log  status cache {args.status_cache}s")
+    args = ap.parse_args(argv)
+    cfg.update(name=args.name, issuer=args.issuer, status_cache=args.status_cache,
+               self_url=f"http://localhost:{args.port}",
+               log_path=os.path.join(args.log_dir, f"log-{args.name}.jsonl"))
+    if args.reset_log and os.path.exists(cfg["log_path"]):
+        os.remove(cfg["log_path"])
+    serve(Service, args.port, f"{args.name} on http://localhost:{args.port}  (log at /log, status cache {args.status_cache}s)")
+
+
+if __name__ == "__main__":
+    main()

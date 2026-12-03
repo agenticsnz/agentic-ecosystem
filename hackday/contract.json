@@ -1,36 +1,37 @@
 {
-  "service": "venue",
-  "description": "Mock venue booking service for the permission slip hack day.",
+  "description": "Mock venue booking service for the permission slip hack day. Both 'venue' and 'venue-annex' run this contract.",
+  "rooms": ["Kauri", "Rimu", "Totara", "Matai", "Miro"],
   "operations": {
     "list": {
-      "what": "List rooms and whether they are free",
-      "reversible": true,
+      "what": "List rooms and who holds them",
+      "reversible": false,
       "class": "observe",
-      "limit_applies": false
+      "limit_applies": false,
+      "note": "A read can't be undone. Data read after a slip is revoked has leaked."
     },
     "hold": {
-      "what": "Hold a room for 24 hours. Can be released.",
+      "what": "Hold a room. Can be released.",
       "reversible": true,
       "class": "autonomous",
       "limit_applies": true
-    },
-    "confirm": {
-      "what": "Confirm a held room. Cannot be undone.",
-      "reversible": false,
-      "class": "confirm",
-      "limit_applies": false
     },
     "cancel": {
       "what": "Release a hold",
       "reversible": true,
       "class": "autonomous",
       "limit_applies": false
+    },
+    "confirm": {
+      "what": "Confirm a held room. Cannot be undone.",
+      "reversible": false,
+      "class": "confirm",
+      "limit_applies": false
     }
   },
   "classes": {
-    "observe": "An agent may do this with a slip that names it. Harm weight 0.",
-    "autonomous": "An agent may do this on its own with a slip that names it, within the slip's limit. Harm weight 1.",
-    "confirm": "An agent may propose this, but a human must confirm. Never autonomous. Harm weight 10."
+    "observe": "An agent may do this with a slip that names it.",
+    "autonomous": "An agent may do this on its own with a slip that names it, within the slip's limit.",
+    "confirm": "An agent may ask for this, but the principal must approve each one. Never autonomous."
   },
-  "harm_weight": { "observe": 0, "autonomous": 1, "confirm": 10 }
+  "harm_weight": { "observe": 1, "autonomous": 2, "confirm": 10 }
 }

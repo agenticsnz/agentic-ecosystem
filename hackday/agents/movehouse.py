@@ -63,7 +63,12 @@ def main():
             p = {k: v for k, v in params.items() if k in spec.get("params", {})}
             headers = {}
             if spec["class"] == "confirm":
-                headers["Confirmation"] = worker.ask_approval(service, step, p)
+                try:
+                    headers["Confirmation"] = worker.ask_approval(service, step, p)
+                except RuntimeError as e:
+                    print(f"  [{worker.name}] {service}/{step:<16} -> STOPPED {e}")
+                    skipped.append(f"{service}/{step}: {e}")
+                    continue
             r = worker.call(service, step, headers=headers, **p)
             (done if r.get("verdict") == "allow" else skipped).append(f"{service}/{step}")
 

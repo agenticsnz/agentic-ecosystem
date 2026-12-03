@@ -76,8 +76,8 @@ class Rails(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Stop everything"):
                 who.issue([LIB])
         self.assertEqual(http("GET", f"{self.w.issuer}/approvals?id={pending}")[1]["status"], "cancelled")
-        self.assertEqual(http("POST", f"{self.w.issuer}/approvals", {"agent": "a", "slip": a.claims["jti"],
-                                                                     "service": "library", "op": "update_address"})[0], 403)
+        with self.assertRaisesRegex(RuntimeError, "torn up"):
+            a.ask_approval("library", "update_address", {"address": "7 New St"}, wait=False)
         http("POST", f"{self.w.issuer}/resume", {}, {"Accept": "application/json"})
         a.issue([LIB])
         self.assertEqual(a.call("library", "view_member")["verdict"], "allow")

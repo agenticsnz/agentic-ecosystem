@@ -124,15 +124,19 @@ class Agent:
         (or, with wait=False, the request id to approve later)."""
         code, resp = http("POST", self.issuer + "/approvals",
                           {"agent": self.name, "slip": self.claims["jti"], "service": service, "op": op, "params": params})
+        if code != 200:
+            raise RuntimeError(resp.get("error", resp) if isinstance(resp, dict) else f"{code} {resp}")
         i = resp["id"]
         if not wait:
             return i
         if self.verbose:
             print(f"  [{self.name}] asked the person to approve {service}/{op}; approve it on the issuer page")
         while True:
-            tok = self.approval_token(i)
-            if tok:
-                return tok
+            code, resp = http("GET", f"{self.issuer}/approvals?id={i}")
+            if resp.get("token"):
+                return resp["token"]
+            if resp.get("status") == "cancelled":
+                raise RuntimeError(f"the person cancelled the request for {service}/{op}")
             time.sleep(poll)
 
     def approval_token(self, approval_id):

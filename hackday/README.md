@@ -42,6 +42,26 @@ The agent reads every service's contract, does each one's moving-house steps, an
 
 Pick an organisation involved in moving house that isn't here yet: a GP practice, an insurer, a broadband provider, a bank, a school, the electoral roll, a vet, a gym, a parking permit, NZ Post redirection. Always use a generic name, never a real organisation's. Everything is synthetic.
 
+**Using a coding agent?** Paste this, with your organisation filled in:
+
+```text
+In this repo, read hackday/README.md and the services in hackday/services/, then build a new
+service for [a GP practice] by copying hackday/services/_template. Rules:
+- Use a generic name. No real organisations, people or data: everything is synthetic.
+- handler.py is plain logic on dicts: no files, network, subprocess or imports beyond the
+  standard library's json, datetime, re and similar.
+- The moving-house agent only sends `address`, `date` and `branch`. Use those names. If an
+  operation needs anything else, handle it being missing, and note it as a gap.
+- Give each operation the right class: observe, autonomous (can be undone) or confirm.
+- Run `python3 gateway.py --check`, then `python3 agents/movehouse.py --auto` with run.py
+  going, and fix what fails.
+- Then, before writing more code, list what this organisation needed that the contract or
+  slip couldn't express. Push on it: identity of the agent, caps over time, joint accounts,
+  dependencies on other services, consent. That list goes in the pull request description.
+```
+
+Read what it built before you open the pull request: it runs on everyone's laptop once merged. Then spend the time you saved on the gaps, or on an agent, an attack or the rails.
+
 1. Copy the template: `cp -r services/_template services/your-service`
 2. Edit `contract.json`. Set `name` to the folder name. List the operations. Give each one a `class`:
    - `observe`: the agent can see something.

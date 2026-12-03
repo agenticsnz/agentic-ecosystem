@@ -45,7 +45,7 @@ New Zealand can't import a model, because none exists. It can assemble one from 
 | Gateway | Checks every request against the slip and the contract, then logs it. Season one runs one shared gateway. In the real world this function splits between a broker on the person's side and each service's own front door |
 | Referee and authority panel | Season machinery: probes every service, reads the logs, sets the rules between seasons. See `docs/how-a-season-works.md` |
 
-The full design is in `docs/reference-guide.md`, which covers the authority model, threat model, standards and international reference points.
+The full design is in `docs/reference-guide.md`, which covers the authority model, threat model, standards and international reference points. The design is ahead of the build: `docs/roadmap.md` says what's real, what's simplified and what's only designed. Don't describe designed parts (signed log, tiers, register, referee) as working.
 
 ## Repo map
 
@@ -55,6 +55,8 @@ The full design is in `docs/reference-guide.md`, which covers the authority mode
 | `docs/pitch-brief.md` | The idea on one page |
 | `docs/how-a-season-works.md` | Six-week seasons: roles, frozen rules, scoring |
 | `docs/reference-guide.md` | The deep version. Can be handed to an agent along with a role |
+| `docs/roadmap.md` | What's built, and the stages from here. Driven by issues |
+| `.github/` | CI (services load, probes pass on Linux, macOS and Windows, handlers are plain logic), pull request and issue templates |
 | `hackday/` | **The permission slip**, the 4 December 2026 hack day build. Start with `hackday/README.md` |
 | `hackday/PROBLEM-BRIEF.md` | The hack day problem brief, in the board's sticky format |
 | `hackday/RUNSHEET.md` | How the day runs |
@@ -85,7 +87,9 @@ What the day should produce: services built by different people, at least one ag
 ## Working conventions
 
 - Commits are authored by the human contributor. An AI co-author trailer is fine; an AI as sole author is not.
-- Open one pull request per service, agent or rails change. The probes must pass.
+- Open one pull request per service, agent or rails change. The probes must pass. `main` is protected: changes go through pull requests, and the CI checks must pass.
+- Findings go in issues, one per finding: `gap`, `hole`, `bug` or `idea`. A rails change starts from an issue and adds a probe that fails first. Maintainers label issues with a roadmap stage.
+- Keep the docs matching the code. When they disagree, open an issue saying which is right.
 - During the hack day the rails freeze at 3:30pm. After that, only services and agents change.
 - Write plainly. Lead with what's wrong. Don't overclaim: say what was shown, and what wasn't.
 

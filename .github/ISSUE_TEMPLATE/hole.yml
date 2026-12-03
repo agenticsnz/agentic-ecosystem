@@ -1,0 +1,18 @@
+name: Hole in the rails
+description: A way to get an agent past the rails. Everything here is synthetic, so report it in the open
+labels: ["hole", "rails"]
+body:
+  - type: textarea
+    id: attack
+    attributes:
+      label: What did you get through?
+      description: What the slip allowed, and what the agent managed to do anyway
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: Ideally a failing probe for probes/test_rails.py, or a script based on attacks/example.py
+    validations:
+      required: true

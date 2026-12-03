@@ -56,7 +56,7 @@ class Agent:
                           {"agent": self.name, "grants": grants, "minutes": minutes, "purpose": purpose},
                           {"Accept": "application/json"})
         if code != 200:
-            raise RuntimeError(f"issue failed: {code} {resp}")
+            raise RuntimeError(resp.get("error", resp) if isinstance(resp, dict) else f"{code} {resp}")
         self.slip, self.claims = resp["slip"], resp["claims"]
         return self.claims
 

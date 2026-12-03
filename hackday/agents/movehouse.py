@@ -35,8 +35,12 @@ def main():
     print(f"[{a.name}] {len(contracts)} services on the gateway: {', '.join(contracts)}")
 
     if args.auto:
-        a.issue([{"service": n, "actions": c.get("moving_house", [])} for n, c in contracts.items() if c.get("moving_house")],
-                purpose="moving house")
+        try:
+            a.issue([{"service": n, "actions": c.get("moving_house", [])} for n, c in contracts.items() if c.get("moving_house")],
+                    purpose="moving house")
+        except RuntimeError as e:
+            print(f"[{a.name}] REFUSED a slip: {e}")
+            sys.exit(1)
     else:
         print(f"[{a.name}] waiting for a slip. Open http://localhost:8001 and write one for me.")
         a.wait_for_slip()

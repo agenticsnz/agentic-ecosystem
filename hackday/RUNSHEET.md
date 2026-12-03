@@ -54,7 +54,7 @@ If someone doesn't want to code, they can keep the "what the contract couldn't s
 
 1. **30 seconds:** moving house means telling a dozen organisations. What should an agent run on?
 2. **90 seconds, live:** pull main, `run.py`, `movehouse.py --auto`. The agent moves Alex across N services built by N people today. Approve the final step on Alex's page. Show "done on your behalf".
-3. **30 seconds:** press Stop everything and run it again. Every service refuses.
+3. **30 seconds:** press Stop everything and run it again. The agent can't get a new slip: only Alex can write one now.
 4. **90 seconds:** what the rails couldn't say. The list from the pull requests: the contract gaps, the consent gaps, what the gateway was missing. This is the finding.
 5. **30 seconds:** what's next. The probes become the referee's test kit. The gaps become the authority profile's next draft. Season one runs it as a live ecosystem.
 

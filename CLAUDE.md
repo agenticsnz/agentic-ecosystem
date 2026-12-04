@@ -56,6 +56,7 @@ The full design is in `docs/reference-guide.md`, which covers the authority mode
 | `docs/how-a-season-works.md` | Six-week seasons: roles, frozen rules, scoring |
 | `docs/reference-guide.md` | The deep version. Can be handed to an agent along with a role |
 | `docs/roadmap.md` | What's built, and the stages from here. Driven by issues |
+| `docs/blueprint.md` | Generic building blocks instead of one spec per sector, and designation rebuilt on them. A draft position |
 | `.github/` | CI (services load, probes pass on Linux and Windows, handlers are plain logic), pull request and issue templates |
 | `hackday/` | **The permission slip**, the 4 December 2026 hack day build. Start with `hackday/README.md` |
 | `hackday/PROBLEM-BRIEF.md` | The hack day problem brief, in the board's sticky format |
@@ -75,7 +76,7 @@ What the day should produce: services built by different people, at least one ag
 
 ## Decisions already made
 
-- **Use "services" and "service builders".** Don't say "data holders", and don't import regulatory or CDR language into these docs.
+- **Use "services" and "service builders"** for what's built here. Regulatory language (designation, data holders, accreditation) is fine where it's about the landscape, as in `docs/blueprint.md`: designation is part of how this would land.
 - **Everything is synthetic.** No real people, data or organisations, and no real organisation names for services. Use generic names: a power company, the council.
 - **The project is independent.** It doesn't speak for any agency or employer.
 - **Te ao Māori.** The README carries a one-line acknowledgement. Whether and how to seek Māori guidance is a decision for the collective. Don't add te reo naming, borrowed concepts or claims of alignment.

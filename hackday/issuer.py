@@ -155,14 +155,21 @@ class Issuer(Handler):
 <table><tr><th>time</th><th>agent</th><th>service</th><th>what</th><th>result</th></tr>{activity}</table>
 <h3>Slips</h3>{slips or '<p><i>None yet.</i></p>'}
 <div class=box><h3>Write a slip</h3>
-<form method=post action=/issue>
+<form method=post action=/issue id=write>
 <label>Agent <select name=agent>{agent_opts}</select></label>
 {form or '<p><i>No services found. Is the gateway running?</i></p>'}
 <label>Expires in (minutes) <input type=number name=minutes value=60 min=1></label>
 <label>Purpose <input name=purpose value="moving house" size=40></label>
 <button>Issue slip</button></form></div>
 <p><small>For machines: <a href=/keys>/keys</a> · <a href=/status>/status</a></small></p>
-<meta http-equiv=refresh content=4>""")
+<script>
+// Refresh every 4 seconds to show new activity, but never while the person is writing a slip.
+let writing = false;
+const w = document.getElementById("write");
+w.addEventListener("input", () => writing = true);
+w.addEventListener("focusin", () => writing = true);
+setInterval(() => {{ if (!writing) location.reload(); }}, 4000);
+</script>""")
 
     # ---------- slips ----------
 

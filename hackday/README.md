@@ -49,6 +49,10 @@ The agent reads every service's contract, does each one's moving-house steps, an
 
 `python3 agents/movehouse.py --helpers` does the same, but hands each service to its own helper agent on a narrower slip.
 
+With `--auto` the agent writes its own slip, and Alex never approves it. That's a shortcut for the demo and a known hole (#15): Alex should approve the slip itself, the way Alex approves a `confirm` step.
+
+To watch the rails say no, run `python3 agents/overreach.py --auto` (add `--step` to go one attempt at a time). It gets a narrow slip, then tries to go past it nine ways: using a cap twice, an operation and a service its slip doesn't name, an irreversible step without asking, a helper wider than itself, its slip without its key, a replayed request, and Alex's approval for a different address and then a second time. Approve the one request it makes on Alex's page.
+
 ## Pick a role
 
 ### Build a service (minutes, with a coding agent)
@@ -135,6 +139,7 @@ Start from `attacks/example.py`. Make an agent do something its slip doesn't all
 | `issuer.py` | The person: slips, approvals, what was done on their behalf, Stop everything |
 | `services/` | One folder per service. `_template/` is the one to copy |
 | `agents/movehouse.py` | An agent that moves a person house across every service on the rails |
+| `agents/overreach.py` | An agent that tries to go past its slip, nine ways. Every attempt should be refused |
 | `slipkit.py` | Everything an agent needs: `issue`, `call`, `delegate`, `ask_approval`, `revoke`, `services` |
 | `probes/` | What the rails must refuse, as tests. Season one's referee runs them all |
 | `attacks/` | Where attacks go |

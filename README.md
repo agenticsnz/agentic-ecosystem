@@ -15,6 +15,7 @@ A live, open, governed world for testing how software agents should be given aut
 | [Pitch brief](docs/pitch-brief.md) | The idea in one short page |
 | [How a season works](docs/how-a-season-works.md) | Roles, the six-week run, the rules that stay fixed, scoring |
 | [Roadmap](docs/roadmap.md) | What's built, what's simplified, and the stages from here to a world with many services, agents and operators. Driven by issues |
+| [Blueprint](docs/blueprint.md) | A draft position: agree generic building blocks rather than one API per sector, let businesses adopt them without being made to, and rebuild designation on the same blocks for the leave side that won't |
 | [Reference guide](docs/reference-guide.md) | How the ecosystem fits together, the authority model, threat model, standards and international reference points. Written so it can be handed to an agent along with a role |
 | [The permission slip](hackday/README.md) | The 4 December hack day: open rails for agents. A working gateway, permission slips the person controls, and plug-in services, starting with moving house |
 

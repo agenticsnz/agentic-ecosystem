@@ -84,6 +84,8 @@ Because these are all stated in the blocks' terms, they can be checked by machin
 
 Sector data models are genuinely different, so layer 2 can't be fully generic. If a sector is going to be designated, its vocabulary needs settling early, before early movers have built their own. Otherwise they build twice.
 
+The same applies to the building blocks themselves. Reviewing agentic payments in December 2026, the Reserve Bank of Australia judged regulation premature, but warned that "industry protocols and technical standards are being developed now. Once widely adopted, they could be difficult and costly to change." If generic blocks don't exist when agents arrive, each network's or platform's own protocol becomes the default.
+
 So for any sector likely to be designated:
 
 - **Designate the vocabulary early, and version it.** Draft it from what early movers have actually built, then publish it as version 1 and change it on evidence.
